@@ -61,4 +61,75 @@ fi
 run parallel env LATEX_JOBS=2 "$builder" parallel "$tmp/figures/example.tex"
 test -s "$tmp/figures/tikz-cache/line.pdf"
 test -s "$tmp/figures/tikz-cache/circle.pdf"
+# Marker-free source uses the real begin-document boundary in auto mode.
+mkdir "$tmp/auto"
+cat > "$tmp/auto/example.tex" <<'TEX'
+\documentclass{article}
+\usepackage{amsmath}
+\newcommand{\fixture}{Automatic preamble}
+\begin{document}
+\fixture: $x^2$.
+\end{document}
+TEX
+cp "$tmp/auto/example.tex" "$tmp/auto/original"
+run auto_cold env LATEX_PREAMBLE=auto "$builder" full "$tmp/auto/example.tex"
+test -s "$tmp/auto/example.fmt"
+cmp "$tmp/auto/example.tex" "$tmp/auto/original"
+sha256sum "$tmp/auto/example.fmt" > "$tmp/auto.sha"
+run auto_warm env LATEX_PREAMBLE=auto "$builder" fast "$tmp/auto/example.tex"
+grep -q 'unchanged inputs; reusing verified previous build' "$tmp/auto_warm.log"
+sed -i 's/x\^2/x^3/' "$tmp/auto/example.tex"
+run auto_body env LATEX_PREAMBLE=auto "$builder" full "$tmp/auto/example.tex"
+sha256sum -c "$tmp/auto.sha"
+sed -i 's/Automatic preamble/Updated automatic preamble/' "$tmp/auto/example.tex"
+run auto_preamble env LATEX_PREAMBLE=auto "$builder" full "$tmp/auto/example.tex"
+if sha256sum -c "$tmp/auto.sha" >/dev/null 2>&1; then
+    echo 'Stale format reused after preamble edit' >&2
+    exit 1
+fi
+if command -v pdftotext >/dev/null; then
+    pdftotext "$tmp/auto/example.pdf" - | grep -q 'Updated automatic preamble'
+fi
+run auto_disabled env LATEX_PREAMBLE=off LATEX_FORCE=1 "$builder" full "$tmp/auto/example.tex"
+mkdir "$tmp/unsafe"
+cat > "$tmp/unsafe/example.tex" <<'TEX'
+\documentclass{article}
+\newcommand{\dynamic}{\today}
+\begin{document}
+\dynamic
+\end{document}
+TEX
+run auto_unsafe env LATEX_PREAMBLE=auto "$builder" full "$tmp/unsafe/example.tex"
+test ! -e "$tmp/unsafe/example.fmt"
+
+# Real index replay: compare the generated checkpoint with ordinary LaTeX.
+mkdir "$tmp/index-auto" "$tmp/index-stock"
+cat > "$tmp/index-auto/indexed.tex" <<'TEX'
+\documentclass{article}
+\usepackage[noautomatic]{imakeidx}
+\makeindex
+\begin{document}
+An indexed example.\index{example}
+\printindex
+\end{document}
+TEX
+cp "$tmp/index-auto/indexed.tex" "$tmp/index-stock/indexed.tex"
+run index_stock env LATEX_PREAMBLE=off "$builder" full "$tmp/index-stock/indexed.tex"
+run index_auto env LATEX_PREAMBLE=auto "$builder" full "$tmp/index-auto/indexed.tex"
+test -s "$tmp/index-auto/indexed.fmt"
+test -s "$tmp/index-auto/.indexed.fmt.sha256"
+cmp "$tmp/index-auto/indexed.idx" "$tmp/index-stock/indexed.idx"
+cmp "$tmp/index-auto/indexed.ind" "$tmp/index-stock/indexed.ind"
+if command -v pdftotext >/dev/null; then
+    pdftotext -layout "$tmp/index-auto/indexed.pdf" "$tmp/index-auto.txt"
+    pdftotext -layout "$tmp/index-stock/indexed.pdf" "$tmp/index-stock.txt"
+    cmp "$tmp/index-auto.txt" "$tmp/index-stock.txt"
+fi
+# A corrupted format must not prevent a complete standard build.
+printf 'invalid format\n' > "$tmp/index-auto/indexed.fmt"
+run auto_corrupt env LATEX_PREAMBLE=auto LATEX_FORCE=1 "$builder" full "$tmp/index-auto/indexed.tex"
+grep -q 'automatic format replay failed' "$tmp/auto_corrupt.log"
+test ! -e "$tmp/index-auto/.indexed.fmt.sha256"
+test -s "$tmp/index-auto/indexed.pdf"
+
 echo 'All smoke tests passed.'

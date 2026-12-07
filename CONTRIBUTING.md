@@ -41,6 +41,93 @@ Contributors who submit accepted fixes, clarifications, or enhancements will be 
 
 ---
 
+## Development Environment
+
+### 1. Install the prerequisites
+
+We recommend GNU/Linux, or Windows Subsystem for Linux (WSL) with a Linux
+distribution such as Ubuntu. The shared build scripts are validated on Linux;
+native Windows and macOS are not currently validated.
+
+Install the following tools:
+
+- Git, Bash, Python 3.11 or newer, GNU coreutils, util-linux (for `flock`), rsync and GNU Make.
+- TeX Live, including pdfLaTeX, latexmk, mylatexformat and the packages and fonts used by the notes. A complete TeX Live installation is recommended; the build tooling is tested with TeX Live 2026.
+- Visual Studio Code (recommended editor).
+- Poppler utilities for PDF inspection and regression tests (optional), and xdg-open with a PDF viewer for external section previews (optional).
+
+For Ubuntu or Debian, install these packages using your system package manager
+with administrator privileges:
+
+```bash
+apt update
+apt install git bash python3 coreutils util-linux rsync make \
+    texlive-full latexmk poppler-utils
+```
+
+Distribution-provided TeX Live versions vary. If you need a newer release,
+follow the [official TeX Live installation instructions](https://tug.org/texlive/)
+and make sure its executable directory appears on your PATH before any older
+TeX installation. You can also set `LATEX_TEXLIVE_BIN` to that directory.
+
+Check your environment before building:
+
+```bash
+python3 --version
+pdflatex --version
+latexmk --version
+kpsewhich mylatexformat.ltx
+```
+
+Python must be at least version 3.11, and the last command should return the
+path to the installed loader. Some courses may require additional external
+tools, such as Inkscape for SVG conversion; install them if the relevant
+document requires them. Use a consistent TeX installation for all build passes.
+
+### 2. Configure Visual Studio Code
+
+Install [Visual Studio Code](https://code.visualstudio.com/) and the
+[LaTeX Workshop](https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop)
+extension (`James-Yu.latex-workshop`). The extension is already recommended
+in the repository's shared configuration.
+
+If using WSL, install the [WSL extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-wsl),
+open the repository in a WSL workspace and install LaTeX Workshop in that
+workspace. The Linux TeX installation and scripts must be accessible there.
+
+Open the root of your cloned repository in VS Code, not an individual course
+folder. The versioned `.vscode/` configuration supplies the build recipes and
+enables automatic compilation on save. No personal workspace paths are needed.
+
+Open a course's main LaTeX file, normally
+`<course>/notes/<course>.tex`, or a section recognized by LaTeX Workshop,
+and save it. The default **LaTeX: full (cached)** recipe performs complete
+reference, bibliography and index convergence, or reuses a verified unchanged
+result. Use **LaTeX Workshop: View LaTeX PDF** from the Command Palette to
+open the generated PDF.
+
+To select another recipe, use **LaTeX Workshop: Build with recipe**. The fast
+edit pass and parallel TikZ recipe are optional; automatic preamble detection
+is still experimental. Use the full recipe before submitting changes.
+
+### 3. Build from the terminal (optional)
+
+You can also compile without VS Code. From the repository root, for example:
+
+```bash
+scripts/latex-build.sh full distributed-systems/notes/distributed-systems.tex
+```
+
+Only build trusted sources: the shared scripts enable shell escape for TikZ.
+Do not commit generated formats, auxiliary files, caches or compiled course
+PDFs unless explicitly requested.
+
+For advanced build options, cache internals, dependency tracking, experimental
+optimizations, benchmark results and regression tests, see the
+[build tooling documentation](scripts/README.md).
+
+---
+
 ## Contribution Workflow
 
 To keep the development organized and prevent duplicate work, please follow these steps:

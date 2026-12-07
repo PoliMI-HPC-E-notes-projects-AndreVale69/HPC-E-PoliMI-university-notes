@@ -114,7 +114,7 @@ run_cached() {
     echo "LaTeX: automatic format replay failed; retrying with ordinary renderer" >&2
     LATEX_FORCE=1 stock_build
 }
-# A previous converged full build can satisfy an unchanged fast or parallel request.
+# A previous converged build can satisfy an unchanged full, fast or parallel request.
 # Explicit tuning/diagnostic overrides must execute the requested renderer.
 state_helper="$script_dir/latex-build-state.py"
 state_enabled=0
@@ -122,7 +122,7 @@ source_guard=
 if [[ "$stem" =~ ^[a-zA-Z0-9_-]+$ ]]; then
     if [[ "${LATEX_NOOP:-auto}" != off && "${LATEX_FORCE:-0}" != 1 && -z "${LATEX_JOBS:-}${LATEX_WORKER_FMT:-}${LATEX_SECTION_WORKERS:-}${LATEX_PARALLEL:-}${LATEX_DISCOVERY:-}${LATEX_FIGURE_PREFLIGHT:-}" ]]; then
         state_enabled=1
-        if [[ "$mode" == fast || "$mode" == parallel ]] && python3 "$state_helper" check "$stem" "$key" "$synctex" "$mode"; then
+        if [[ "$format_changed" == 0 ]] && python3 "$state_helper" check "$stem" "$key" "$synctex" "$mode"; then
             echo "LaTeX: unchanged inputs; reusing verified previous build"
             exit 0
         fi

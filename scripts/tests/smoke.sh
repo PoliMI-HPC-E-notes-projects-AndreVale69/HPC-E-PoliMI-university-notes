@@ -76,6 +76,12 @@ run auto_cold env LATEX_PREAMBLE=auto "$builder" full "$tmp/auto/example.tex"
 test -s "$tmp/auto/example.fmt"
 cmp "$tmp/auto/example.tex" "$tmp/auto/original"
 sha256sum "$tmp/auto/example.fmt" > "$tmp/auto.sha"
+run auto_full_reuse env LATEX_PREAMBLE=auto "$builder" full "$tmp/auto/example.tex"
+grep -q 'unchanged inputs; reusing verified previous build' "$tmp/auto_full_reuse.log"
+run auto_forced env LATEX_PREAMBLE=auto LATEX_FORCE=1 "$builder" full "$tmp/auto/example.tex"
+! grep -q 'unchanged inputs; reusing verified previous build' "$tmp/auto_forced.log"
+# The forced build clears the old state; record a converged result again.
+run auto_record env LATEX_PREAMBLE=auto "$builder" full "$tmp/auto/example.tex"
 run auto_warm env LATEX_PREAMBLE=auto "$builder" fast "$tmp/auto/example.tex"
 grep -q 'unchanged inputs; reusing verified previous build' "$tmp/auto_warm.log"
 sed -i 's/x\^2/x^3/' "$tmp/auto/example.tex"
@@ -131,5 +137,35 @@ run auto_corrupt env LATEX_PREAMBLE=auto LATEX_FORCE=1 "$builder" full "$tmp/ind
 grep -q 'automatic format replay failed' "$tmp/auto_corrupt.log"
 test ! -e "$tmp/index-auto/.indexed.fmt.sha256"
 test -s "$tmp/index-auto/indexed.pdf"
+
+# A package may enqueue deferred writes in the preamble. The format loader
+# must restore them before document startup, not at a later page break.
+mkdir "$tmp/pending-stock" "$tmp/pending-auto"
+cat > "$tmp/pending-stock/pending.sty" <<'TEX'
+\ProvidesPackage{pending}
+\write16{HPC-PENDING-PAGE=\thepage}
+TEX
+cat > "$tmp/pending-stock/pending.tex" <<'TEX'
+\documentclass{article}
+\usepackage{pending}
+\begin{document}
+First page.
+\newpage
+Second page.
+\newpage
+Third page.
+\end{document}
+TEX
+cp "$tmp/pending-stock/"* "$tmp/pending-auto/"
+run pending_stock env LATEX_PREAMBLE=off "$builder" full "$tmp/pending-stock/pending.tex"
+run pending_auto env LATEX_PREAMBLE=auto "$builder" full "$tmp/pending-auto/pending.tex"
+test -s "$tmp/pending-auto/.pending.fmt.sha256"
+grep -q 'HPC-PENDING-PAGE=1' "$tmp/pending-stock/pending.log"
+grep -q 'HPC-PENDING-PAGE=1' "$tmp/pending-auto/pending.log"
+if command -v pdftoppm >/dev/null; then
+    pdftoppm -r 120 "$tmp/pending-stock/pending.pdf" > "$tmp/pending-stock.ppm"
+    pdftoppm -r 120 "$tmp/pending-auto/pending.pdf" > "$tmp/pending-auto.ppm"
+    cmp "$tmp/pending-stock.ppm" "$tmp/pending-auto.ppm"
+fi
 
 echo 'All smoke tests passed.'

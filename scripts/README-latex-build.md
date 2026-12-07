@@ -68,8 +68,8 @@ Pass any compatible main .tex path, not a course identifier.
 | format | Rebuild a compatible precompiled preamble. |
 | ensure-format | Build the preamble only if its cache is missing or stale. |
 
-For a document without the explicit marker below, full/fast/parallel use
-ordinary latexmk. Format-only commands require the marker.
+By default, documents without an explicit marker use ordinary latexmk.
+Use the opt-in automatic mode below to cache an eligible marker-free preamble.
 
 ## Discover compatible documents
 
@@ -78,13 +78,55 @@ Run `python3 scripts/latex-inventory.py` from the repository root (or add
 reports the explicit preamble marker, named TikZ cache hint and direct
 includes. These are static hints, not a guarantee of build compatibility.
 
+## Automatic preamble detection (experimental)
+
+The explicit marker remains the default. To try the same preamble cache on a
+marker-free pdfLaTeX document:
+
+```bash
+LATEX_PREAMBLE=auto scripts/latex-build.sh full quantum-physics/notes/quantum-physics.tex
+LATEX_PREAMBLE=auto scripts/latex-build.sh ensure-format quantum-physics/notes/quantum-physics.tex
+```
+
+Alternatively select **LaTeX: full (automatic preamble, experimental)** in
+LaTeX Workshop's build-with-recipe command.
+
+The detector requires a literal, standalone `\begin{document}` boundary
+and a document class. It rejects obvious runtime primitives, non-pdfTeX
+engine directives and marker-free TikZ externalization. It does not insert a
+marker, modify the source or interpret arbitrary TeX macros. The underlying
+mylatexformat scanner resumes at the existing document boundary. Body edits
+reuse the format; preamble changes, engine changes, recorded dependency
+changes and date changes invalidate it. If generation or dependency capture
+fails, ordinary build modes fall back to latexmk; format-only commands report
+failure. A failed automatic format replay invalidates the cache key and retries
+with ordinary pdfLaTeX convergence. The fallback itself can still fail if the
+source or its dependencies cannot compile normally. Use `LATEX_PREAMBLE=off LATEX_FORCE=1` for an explicit ordinary
+pdfLaTeX comparison.
+
+For preambles using imakeidx, the automatic loader replays the public
+`\makeindex` initialization at document startup, after the stream primitives
+have been restored. This works around the incompatible file-open delimiters
+in the upstream loader. It creates a temporary adapted loader from the
+installed mylatexformat source; it does not change installed packages or
+course files. The original loader and adapter generator are part of the key.
+An unknown loader hook fails closed.
+
+A successful format dump is not proof of output equivalence. Packages can
+perform dynamic operations in the preamble and new local files can shadow
+existing dependencies. Validate the output, references and navigation for
+new documents before relying on this experimental mode. In particular,
+Numerical Linear Algebra's SVG tooling currently reads a transient recorder
+input that cannot be authenticated, so its format is rejected rather than
+cached. The ordinary renderer remains available.
+
 ## What is accelerated?
 
 A document with an explicit standalone `\csname endofdump\endcsname` marker
 can precompile its static preamble using mylatexformat. The marker must appear
 after static package declarations and before the dynamic document setup.
-Do not insert it automatically into arbitrary documents without validating
-the resulting PDF and references. In the current main-branch snapshot,
+The opt-in mode above can use the existing begin-document boundary without
+changing sources. Do not treat lexical detection as a correctness guarantee. In the current main-branch snapshot,
 Distributed Systems, Quantum Computing and ANN/DL already have the marker;
 other documents continue through ordinary latexmk.
 
@@ -118,6 +160,7 @@ is not guaranteed.
 
 | Environment variable | Purpose |
 | --- | --- |
+| LATEX_PREAMBLE | explicit (default), auto (experimental), off (ordinary pdfLaTeX). |
 | LATEX_TEXLIVE_BIN | Executable directory of the selected TeX distribution. |
 | LATEX_JOBS | Positive parallel worker count (default: half of logical CPUs, capped at eight and bounded by available RAM). |
 | LATEX_PARALLEL=off | Disable parallel generation; stale named caches still require serial regeneration. |
@@ -133,6 +176,30 @@ Generated formats, figure caches, logs, auxiliary files and preview outputs are
 not source files. Do not commit them. For troubleshooting, use the standard
 recipe, run a complete build, or remove only generated cache files after
 closing any active builds. Never remove course source PDFs or source images.
+
+## Automatic preamble validation (TeX Live 2026, Linux)
+
+The static inventory finds 15 roots, including 12 without an explicit marker.
+The automatic detector accepts those 12 as candidates; that is not a
+compatibility certification. Initial format generation succeeded for 11 of
+the 12; Numerical Linear Algebra was rejected because of a missing transient
+SVG-related recorder input.
+
+Complete PDF comparisons against ordinary pdfLaTeX:
+
+| Document | Pages identical at 120 DPI | Extracted text |
+| --- | ---: | --- |
+| Advanced Computer Architectures formulary | 2/2 | Identical |
+| Quantum Physics | 4/4 | Identical |
+| Foundations of Operations Research | 48/48 | Identical |
+
+The FOR example took 16.36 seconds with the ordinary renderer and 14.77 seconds
+with a warm automatic format (single measurements; format creation excluded).
+Small documents may become slower after format/cache overhead. Computing
+Infrastructures currently fails in the ordinary baseline on an undefined
+control sequence; it has not passed the full equivalence check. The remaining
+documents require complete output validation, and automatic mode is not the
+default on save.
 
 ## Development and validation
 

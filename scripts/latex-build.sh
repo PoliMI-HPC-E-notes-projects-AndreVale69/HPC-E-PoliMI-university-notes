@@ -33,12 +33,24 @@ case "$synctex" in -1|0|1) ;; *) echo "LATEX_SYNCTEX must be -1, 0 or 1" >&2; ex
 opts=(-shell-escape "-synctex=$synctex" -interaction=nonstopmode -halt-on-error -file-line-error)
 # Automatic detection is opt-in; explicit markers remain the default.
 preamble_mode=${LATEX_PREAMBLE:-explicit}
-case "$preamble_mode" in explicit|auto|off) ;; *) echo "Invalid LATEX_PREAMBLE (explicit|auto|off)" >&2; exit 2;; esac
+if [[ "$preamble_mode" == adaptive ]]; then
+    if [[ "$mode" == format || "$mode" == ensure-format ]]; then
+        echo "Use LATEX_PREAMBLE=auto or explicit for format-only requests" >&2
+        exit 2
+    fi
+    preamble_mode=$(python3 "$script_dir/latex-adaptive.py" choose "$file" "${LATEX_BENCHMARK_REPORT:-}") || preamble_mode=off
+fi
+case "$preamble_mode" in explicit|auto|off) ;; *) echo "Invalid LATEX_PREAMBLE (explicit|auto|adaptive|off)" >&2; exit 2;; esac
 preamble_helper="$script_dir/latex-preamble.py"
 stock_build() {
     if [[ "$mode" == format || "$mode" == ensure-format ]]; then
         echo "No supported preamble format for $file" >&2
         exit 2
+    fi
+    # PGF cannot create the externalization directory itself. A clean
+    # checkout must also work when the preamble cache is disabled.
+    if grep -Fq 'prefix=tikz-cache/' "$file"; then
+        mkdir -p -- tikz-cache
     fi
     # Clear cached-build state before a standard renderer writes outputs.
     rm -f -- ".latex-build-state/$stem.json"
@@ -53,7 +65,7 @@ stamp=".$stem.fmt.sha256"
 manifest=".$stem.fmt.inputs.json"
 compute_key() {
     {
-        printf '%s\n' "$preamble_kind"
+        printf '%s\n' "$preamble_kind" "$preamble_mode"
         python3 "$preamble_helper" prefix "$preamble_mode" "$file" || return 1
         sha256sum "$preamble_helper" "$dep_helper" "$(command -v pdftex)"
         date +%F
@@ -79,7 +91,7 @@ if [[ "$mode" == format || ! -s "$stem.fmt" || ! -f "$stamp" || "$(cat "$stamp")
         echo "Generating $preamble_kind precompiled preamble for $file"
         loader=mylatexformat.ltx
         capture_extra=()
-        if [[ "$preamble_kind" == automatic ]]; then
+        if [[ "$preamble_mode" == auto ]]; then
             loader="$tmp/hpc-mylatexformat.ltx"
             python3 "$preamble_helper" adapter "$(kpsewhich mylatexformat.ltx)" "$loader" || exit 1
             capture_extra=("$loader")
@@ -103,7 +115,7 @@ if [[ "$mode" == format || ! -s "$stem.fmt" || ! -f "$stamp" || "$(cat "$stamp")
 fi
 [[ "$mode" == format || "$mode" == ensure-format ]] && exit 0
 run_cached() {
-    if [[ "$preamble_kind" != automatic ]]; then
+    if [[ "$preamble_mode" != auto ]]; then
         "$@"
         return
     fi

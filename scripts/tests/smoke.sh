@@ -58,6 +58,11 @@ run edited "$builder" full "$tmp/cached/example.tex"
 if command -v pdftotext >/dev/null; then
     pdftotext "$tmp/cached/example.pdf" - | grep -q 'Updated preamble fixture'
 fi
+mkdir "$tmp/figures-stock"
+cp "$tmp/figures/example.tex" "$tmp/figures-stock/"
+run stock_figures env LATEX_PREAMBLE=off "$builder" full "$tmp/figures-stock/example.tex"
+test -s "$tmp/figures-stock/tikz-cache/line.pdf"
+test -s "$tmp/figures-stock/tikz-cache/circle.pdf"
 run parallel env LATEX_JOBS=2 "$builder" parallel "$tmp/figures/example.tex"
 test -s "$tmp/figures/tikz-cache/line.pdf"
 test -s "$tmp/figures/tikz-cache/circle.pdf"

@@ -135,7 +135,8 @@ is not guaranteed.
 
 | Environment variable | Purpose |
 | --- | --- |
-| LATEX_PREAMBLE | explicit (default), auto (experimental), off (ordinary pdfLaTeX). |
+| LATEX_PREAMBLE | explicit (default), auto (experimental), adaptive (local calibration), off (ordinary pdfLaTeX). |
+| LATEX_BENCHMARK_REPORT | Absolute path to a local version-2 benchmark report for adaptive selection. |
 | LATEX_TEXLIVE_BIN | Executable directory of the selected TeX distribution. |
 | LATEX_JOBS | Positive parallel worker count (default: half of logical CPUs, capped at eight and bounded by available RAM). |
 | LATEX_PARALLEL=off | Disable parallel generation; stale named caches still require serial regeneration. |
@@ -151,6 +152,80 @@ Generated formats, figure caches, logs, auxiliary files and preview outputs are
 not source files. Do not commit them. For troubleshooting, use the standard
 recipe, run a complete build, or remove only generated cache files after
 closing any active builds. Never remove course source PDFs or source images.
+
+## Benchmarking and adaptive preamble selection
+
+Precompiling a small document can be slower than ordinary pdfLaTeX because of
+cache management overhead. Benchmark the actual workload before opting in to
+adaptive selection.
+
+Run the benchmark from the repository root, using a **new output directory
+outside the repository**:
+
+```bash
+python3 scripts/latex-benchmark.py \
+    --output "$HOME/latex-benchmark-for" \
+    --document foundations-of-operations-research/notes/foundations-of-operations-research.tex
+```
+
+Omit `--document` to benchmark every discovered root; repeat the flag to select
+several documents. The default runs one cold and three forced warm builds per
+renderer, sequentially, with alternating order. Each renderer starts from a
+separate copy of the same tracked inputs. Existing working-tree build artifacts
+and the selected output PDF are not reused. The benchmark requires Poppler
+(`pdftoppm` and `pdftotext`), Git and the ordinary build prerequisites.
+
+After every pair, the runner compares all page rasters at 120 DPI (configurable
+with `--dpi`), byte-identical extracted text and document-level auxiliary
+checkpoints. Intermediate files under the named `tikz-cache/` directory are
+reported separately because serial and staged figure workers produce different
+temporary sidecars. It records timings, failures, fingerprints and comparisons
+in `report.json`, with complete build logs and disposable build directories for
+inspection. An incomplete build or an output mismatch cannot recommend caching.
+A nonzero exit status indicates an incomplete benchmark or a document-output
+mismatch; a valid recommendation to use the ordinary renderer is not an error.
+
+The recommendation requires at least three warm measurements per renderer,
+exact comparisons for every pair, no format fallback and a median warm saving
+of at least 0.5 seconds and 10%. The estimated break-even point includes the
+difference between the measured cold builds. Results are local to the measured
+machine and TeX installation; do not treat them as universal speedups.
+
+To use the resulting local calibration:
+
+```bash
+LATEX_PREAMBLE=adaptive \
+LATEX_BENCHMARK_REPORT="$HOME/latex-benchmark-for/report.json" \
+scripts/latex-build.sh full foundations-of-operations-research/notes/foundations-of-operations-research.tex
+```
+
+Use an absolute report path. Adaptive mode selects `auto` only when the report
+recommends caching, its DPI is at least 120 and the document path, preamble,
+recorded dependency fingerprint, toolchain, host environment and scripts still
+match. Otherwise it selects `off`. An adaptive report is not an output
+certification for future body edits: the normal format invalidation and
+experimental replay fallback still apply. Recalibrate after changing the
+preamble, dependency context, toolchain or document workload significantly.
+Use the normal explicit recipe if you do not want automatic policy selection.
+Format-only requests must explicitly choose `explicit` or `auto`.
+
+Reports, build copies and logs can contain local paths; keep them outside the
+repository and do not commit them. Do not run competing heavy workloads during
+performance measurements. The default VS Code recipe remains unchanged.
+
+For example, one ThinkPad/Linux TeX Live 2026 calibration produced these
+median warm full-build times (three forced runs per renderer):
+
+| Document | Ordinary | Precompiled | Local recommendation |
+| --- | ---: | ---: | --- |
+| Foundations of Operations Research (48 pages) | 8.892 s | 7.336 s | Cached |
+| Advanced Computer Architectures formulary (2 pages) | 0.768 s | 1.468 s | Ordinary |
+
+All four comparisons for each document matched at 120 DPI, with identical
+extracted text and document-level checkpoints. These timings exclude the
+adaptive selector's own fingerprint checks. They are illustrative, not
+hardcoded thresholds or portable performance guarantees.
+
 
 ## Automatic preamble validation (TeX Live 2026, Linux)
 
@@ -183,10 +258,11 @@ mode is not yet the default on save.
 
 ## Development and validation
 
-Run `python3 scripts/tests/test_fmt_deps.py` and `bash scripts/tests/smoke.sh` with the requirements installed. Tests use
-disposable directories, not the course sources. A future benchmark suite will
-compare clean and warm builds, text extraction, reference convergence, page
-rasters and SyncTeX across the complete repository.
+Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and
+`bash scripts/tests/smoke.sh` with the requirements installed. Tests use
+disposable directories, not the course sources. The benchmark runner compares clean and warm builds, text extraction,
+document checkpoints and page rasters. Full-corpus and SyncTeX equivalence
+validation remain ongoing.
 
 The native Quantikz box cache, incremental format updates, FastDump engine
 patch, PGO/LTO builds and Memoize renderer are research prototypes. They are

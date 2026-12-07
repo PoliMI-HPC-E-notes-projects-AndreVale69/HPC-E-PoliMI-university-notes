@@ -5,48 +5,12 @@ sources. They do not require a particular course name or a pre-existing
 machine-specific cache. The optimization project is incremental: compatibility
 and correctness take priority over enabling every optimization by default.
 
-## Requirements
-
-- GNU/Linux (including WSL with the repository opened in a WSL workspace).
-- Bash, Python 3.11 or newer, GNU coreutils, util-linux (flock), rsync, GNU Make.
-- A working TeX Live installation with pdfTeX, latexmk, mylatexformat and the
-  packages/fonts required by the selected document. A complete TeX Live
-  installation is the simplest way to satisfy the course dependencies.
-- For optional PDF previews: xdg-open and an installed PDF viewer.
-
-Check your installation:
-
-```bash
-pdflatex --version
-latexmk --version
-kpsewhich mylatexformat.ltx
-python3 --version
-```
-
-The tools on PATH are used by default. To choose another TeX installation, set
-`LATEX_TEXLIVE_BIN` to its executable directory. Use the same distribution for
-all passes. Binary formats are local artifacts, not portable between versions.
+For environment setup, the recommended editor, and the normal contribution
+workflow, see [CONTRIBUTING.md](../CONTRIBUTING.md). This guide describes the
+build scripts, low-level optimizations, compatibility constraints and validation.
 
 **Security:** the build uses shell escape, as required by TikZ externalization.
-Only compile sources and packages you trust. Do not use this workflow for
-untrusted downloaded TeX files.
-
-## VS Code
-
-Open the repository root as the workspace and install the recommended
-**LaTeX Workshop** extension. Make sure VS Code can find your TeX installation
-on PATH (or configure LATEX_TEXLIVE_BIN in its environment). Open a main
-document or a section recognized by the extension and save it.
-
-The default recipe, **LaTeX: full (cached)**, invokes the shared build script and
-lets latexmk converge references, bibliography and index. Other recipes are
-available via the LaTeX Workshop build-with-recipe command. The **LaTeX: preview
-active section** task is optional and requires a compatible root with a
-precompiled preamble, direct includes and existing auxiliary checkpoints.
-Use the normal build if the active file has multiple possible owners.
-
-No absolute workspace paths or user-specific editor settings are committed.
-Native Windows and macOS are not currently validated; use Linux/WSL for now.
+Only compile sources and packages you trust.
 
 ## Terminal usage
 

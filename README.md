@@ -17,6 +17,11 @@ Actually, I haven't got my Master's degree yet, so the notes are still incomplet
 
 All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico) course, which I've followed in Italian.
 
+## Building the LaTeX sources
+
+To compile the notes locally, see the [LaTeX build guide](scripts/README-latex-build.md). The repository includes shared VS Code recipes, precompiled preambles, cached builds and staged TikZ generation where compatible.
+
+
 <table>
     <tr>
         <th>Status</th>

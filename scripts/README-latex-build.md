@@ -62,7 +62,7 @@ Pass any compatible main .tex path, not a course identifier.
 
 | Mode | Behavior |
 | --- | --- |
-| full | Complete latexmk convergence; normal default. |
+| full | Complete latexmk convergence or verified reuse of a converged build; normal default. |
 | fast | A single edit pass when warm, or a full build when cold. Run full if references or pagination change. |
 | parallel | Staged generation of named TikZ figures, followed by convergence, for compatible documents. |
 | format | Rebuild a compatible precompiled preamble. |
@@ -112,13 +112,21 @@ installed mylatexformat source; it does not change installed packages or
 course files. The original loader and adapter generator are part of the key.
 An unknown loader hook fails closed.
 
+The loader also preserves pending preamble write and color nodes in a
+temporary TeX box before dumping the format. A guarded private output cycle
+captures the nodes without shipping a page; the startup hook restores the
+nodes, previous depth and output-cycle counter before document initialization.
+This prevents deferred material from shifting a later page. Unsupported
+page-builder states cause a fallback, rather than a potentially unsafe dump.
+
 A successful format dump is not proof of output equivalence. Packages can
 perform dynamic operations in the preamble and new local files can shadow
 existing dependencies. Validate the output, references and navigation for
-new documents before relying on this experimental mode. In particular,
-Numerical Linear Algebra's SVG tooling currently reads a transient recorder
-input that cannot be authenticated, so its format is rejected rather than
-cached. The ordinary renderer remains available.
+new documents before relying on this experimental mode. The Linux
+`ifplatform` probe is tracked specially: only the recognized package's
+job-specific, deleted `.w18` file is substituted by the actual `uname -s`
+result and provider hash. All other missing recorded inputs remain errors.
+The ordinary renderer remains available.
 
 ## What is accelerated?
 
@@ -134,8 +142,11 @@ The format key includes the preamble, engine/version, base format and recorded
 dependencies. Local dependencies are content-hashed. External dependencies use
 metadata and TeX configuration, so edits preserving metadata or new shadowing
 packages may not be detected. Use a fresh cache after changes to TeX search paths
-or installations. The no-op fast/parallel check conservatively hashes local
+or installations. The no-op full/fast/parallel check conservatively hashes local
 inputs, checkpoints and outputs plus recorded external input metadata.
+A full request can reuse only a previously converged, verified result.
+Fast-pass results are not sufficient for a subsequent full request.
+Set `LATEX_FORCE=1` to explicitly request convergence even when unchanged.
 
 The staged parallel renderer recognizes the existing named TikZ convention
 `prefix=tikz-cache/`. It generates figures in a private sibling directory
@@ -180,30 +191,35 @@ closing any active builds. Never remove course source PDFs or source images.
 ## Automatic preamble validation (TeX Live 2026, Linux)
 
 The static inventory finds 15 roots, including 12 without an explicit marker.
-The automatic detector accepts those 12 as candidates; that is not a
-compatibility certification. Initial format generation succeeded for 11 of
-the 12; Numerical Linear Algebra was rejected because of a missing transient
-SVG-related recorder input.
+The current detector and loader successfully generate formats for **15/15**
+roots. Format generation is not a compatibility certification.
 
-Complete PDF comparisons against ordinary pdfLaTeX:
+Complete PDF comparisons against ordinary pdfLaTeX after the latest loader
+changes:
 
 | Document | Pages identical at 120 DPI | Extracted text |
 | --- | ---: | --- |
 | Advanced Computer Architectures formulary | 2/2 | Identical |
 | Quantum Physics | 4/4 | Identical |
 | Foundations of Operations Research | 48/48 | Identical |
+| Computing Infrastructures | 242/242 | Identical |
+| Numerical Linear Algebra | 161/161 | Identical |
+| Total | 457/457 | Identical |
 
-The FOR example took 16.36 seconds with the ordinary renderer and 14.77 seconds
-with a warm automatic format (single measurements; format creation excluded).
-Small documents may become slower after format/cache overhead. Computing
-Infrastructures currently fails in the ordinary baseline on an undefined
-control sequence; it has not passed the full equivalence check. The remaining
-documents require complete output validation, and automatic mode is not the
-default on save.
+Computing Infrastructures explicitly loads pict2e before cancel to satisfy
+the current TeX Live package dependency. The two previously failing courses
+now compile and match ordinary pdfLaTeX; earlier single-page layout
+differences were caused by pending preamble nodes, not missing fonts.
+
+The earlier FOR comparison took 16.36 seconds with the ordinary renderer
+and 14.77 seconds with a warm automatic format (single measurements; format
+creation excluded). Small documents may become slower after format/cache
+overhead. The remaining roots require complete output validation; automatic
+mode is not yet the default on save.
 
 ## Development and validation
 
-Run `bash scripts/tests/smoke.sh` with the requirements installed. Tests use
+Run `python3 scripts/tests/test_fmt_deps.py` and `bash scripts/tests/smoke.sh` with the requirements installed. Tests use
 disposable directories, not the course sources. A future benchmark suite will
 compare clean and warm builds, text extraction, reference convergence, page
 rasters and SyncTeX across the complete repository.

@@ -65,12 +65,60 @@ INDEX_ADAPTER = rb"""
 """
 
 
+# The page list contains more than visible boxes: packages may enqueue
+# deferred writes and PDF color whatsits during the preamble. pdfTeX's
+# format dump retains their memory but not the complete live page-builder
+# state. Without this handoff they can surface at a later page break.
+DUMP_HOOK = rb"   \dump" + b"\n" + rb"}% \endofdump"
+PAGE_ADAPTER = rb"""
+   \ifvmode\else
+     \PackageError{hpc-format}{Unsupported preamble mode}{Use ordinary pdfLaTeX}%
+   \fi
+   \ifinner
+     \PackageError{hpc-format}{Inner preamble mode}{Use ordinary pdfLaTeX}%
+   \fi
+   \ifdim\pagegoal=\maxdimen\else
+     \PackageError{hpc-format}{Preamble contains page material}{Use ordinary pdfLaTeX}%
+   \fi
+   \ifdim\pagetotal=0pt\else
+     \PackageError{hpc-format}{Nonempty preamble page}{Use ordinary pdfLaTeX}%
+   \fi
+   \ifnum\deadcycles>1
+     \PackageError{hpc-format}{Pending output cycle}{Use ordinary pdfLaTeX}%
+   \fi
+   \newbox\HPC@pendingpage
+   \newdimen\HPC@pendingdepth
+   \newcount\HPC@pendingcycles
+   \HPC@pendingcycles=\deadcycles
+   \HPC@pendingdepth=\prevdepth
+   \begingroup
+     % Force a private output cycle with a zero-size sentinel. Strip only
+     % the sentinel, its top glue and forced break; never ship a page.
+     \output={\global\setbox\HPC@pendingpage=\vbox{%
+       \unvbox255\unskip\unpenalty
+       \setbox0=\lastbox
+       \ifvoid0\PackageError{hpc-format}{Missing sentinel}{Use ordinary pdfLaTeX}\fi
+       \ifdim\ht0=0pt\else\PackageError{hpc-format}{Invalid sentinel}{Use ordinary pdfLaTeX}\fi
+       \ifdim\dp0=0pt\else\PackageError{hpc-format}{Invalid sentinel}{Use ordinary pdfLaTeX}\fi
+       \ifdim\wd0=0pt\else\PackageError{hpc-format}{Invalid sentinel}{Use ordinary pdfLaTeX}\fi
+       \unskip}%
+       \global\deadcycles=0\relax}%
+     \vbox{}\penalty-10000\relax
+   \endgroup
+   \ifvoid\HPC@pendingpage
+     \PackageError{hpc-format}{Missing pending page box}{Use ordinary pdfLaTeX}%
+   \fi
+   \g@addto@macro\MYLATEX@opens{\unvbox\HPC@pendingpage\prevdepth=\HPC@pendingdepth\deadcycles=\HPC@pendingcycles\relax}
+"""
+
+
 def adapter(loader, destination):
     data = loader.read_bytes()
-    if data.count(OPEN_HOOK) != 1:
-        raise ValueError("Unrecognized mylatexformat stream hook")
-    destination.write_bytes(data.replace(OPEN_HOOK, OPEN_HOOK + b"\n" + INDEX_ADAPTER, 1))
-
+    if data.count(OPEN_HOOK) != 1 or data.count(DUMP_HOOK) != 1:
+        raise ValueError("Unrecognized mylatexformat stream or dump hook")
+    data = data.replace(OPEN_HOOK, OPEN_HOOK + b"\n" + INDEX_ADAPTER, 1)
+    data = data.replace(DUMP_HOOK, PAGE_ADAPTER + DUMP_HOOK, 1)
+    destination.write_bytes(data)
 
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "adapter":

@@ -31,18 +31,32 @@ flock 9
 synctex=${LATEX_SYNCTEX:--1}
 case "$synctex" in -1|0|1) ;; *) echo "LATEX_SYNCTEX must be -1, 0 or 1" >&2; exit 2;; esac
 opts=(-shell-escape "-synctex=$synctex" -interaction=nonstopmode -halt-on-error -file-line-error)
-marker='\csname endofdump\endcsname'
-if ! grep -Fxq "$marker" "$file"; then
+# Automatic detection is opt-in; explicit markers remain the default.
+preamble_mode=${LATEX_PREAMBLE:-explicit}
+case "$preamble_mode" in explicit|auto|off) ;; *) echo "Invalid LATEX_PREAMBLE (explicit|auto|off)" >&2; exit 2;; esac
+preamble_helper="$script_dir/latex-preamble.py"
+stock_build() {
     if [[ "$mode" == format || "$mode" == ensure-format ]]; then
-        echo "No explicit preamble dump marker in $file" >&2; exit 2
+        echo "No supported preamble format for $file" >&2
+        exit 2
     fi
-    exec latexmk -pdf "-pdflatex=pdflatex %O %S" "${opts[@]}" "$file"
+    # Clear cached-build state before a standard renderer writes outputs.
+    rm -f -- ".latex-build-state/$stem.json"
+    local force=()
+    [[ "${LATEX_FORCE:-0}" == 1 ]] && force=(-g)
+    exec latexmk "${force[@]}" -pdf "-pdflatex=pdflatex %O %S" "${opts[@]}" "$file"
+}
+if ! preamble_kind=$(python3 "$preamble_helper" kind "$preamble_mode" "$file"); then
+    stock_build
 fi
 stamp=".$stem.fmt.sha256"
 manifest=".$stem.fmt.inputs.json"
 compute_key() {
     {
-        sed -n '1,/^\\csname endofdump\\endcsname$/p' "$file"
+        printf '%s\n' "$preamble_kind"
+        python3 "$preamble_helper" prefix "$preamble_mode" "$file" || return 1
+        sha256sum "$preamble_helper" "$dep_helper" "$(command -v pdftex)"
+        date +%F
         pdftex --version
         for input in "$(kpsewhich mylatexformat.ltx)" "$(kpsewhich -engine=pdftex -format=fmt pdflatex.fmt || true)"; do
             if [[ -f "$input" ]]; then sha256sum "$input"; fi
@@ -57,21 +71,49 @@ compute_key() {
 key=$(compute_key)
 format_changed=0
 if [[ "$mode" == format || ! -s "$stem.fmt" || ! -f "$stamp" || "$(cat "$stamp")" != "$key" ]]; then
-    (
-        tmp=$(mktemp -d ".$stem.format.XXXXXX")
+    # Do not publish a partial format or bind a changed source to an old dump.
+    prefix_before=$(python3 "$preamble_helper" prefix "$preamble_mode" "$file" | sha256sum)
+    if (
+        tmp=$(mktemp -d ".$stem.format.XXXXXX") || exit 1
         trap 'rm -rf -- "$tmp"' EXIT
-        echo "Generating precompiled preamble for $file"
-        pdftex -ini -recorder -shell-escape -interaction=nonstopmode -halt-on-error -output-directory="$tmp" -jobname="$stem" '&pdflatex' mylatexformat.ltx "$file"
-        test -s "$tmp/$stem.fmt"
-        python3 "$dep_helper" capture "$file" "$tmp/$stem.fls" "$tmp/inputs.json"
-        mv -f -- "$tmp/$stem.fmt" "$stem.fmt"
+        echo "Generating $preamble_kind precompiled preamble for $file"
+        loader=mylatexformat.ltx
+        capture_extra=()
+        if [[ "$preamble_kind" == automatic ]]; then
+            loader="$tmp/hpc-mylatexformat.ltx"
+            python3 "$preamble_helper" adapter "$(kpsewhich mylatexformat.ltx)" "$loader" || exit 1
+            capture_extra=("$loader")
+        fi
+        pdftex -ini -recorder -shell-escape -interaction=nonstopmode -halt-on-error -output-directory="$tmp" -jobname="$stem" '&pdflatex' "$loader" "$file" &&
+        test -s "$tmp/$stem.fmt" &&
+        python3 "$dep_helper" capture "$file" "$tmp/$stem.fls" "$tmp/inputs.json" "${capture_extra[@]}" &&
+        test "$prefix_before" = "$(python3 "$preamble_helper" prefix "$preamble_mode" "$file" | sha256sum)" &&
+        mv -f -- "$tmp/$stem.fmt" "$stem.fmt" &&
         mv -f -- "$tmp/inputs.json" "$manifest"
-    )
+    ); then
+        :
+    else
+        rm -f -- "$stamp"
+        echo "LaTeX: format generation failed; using ordinary renderer" >&2
+        LATEX_FORCE=1 stock_build
+    fi
     format_changed=1
     key=$(compute_key)
     printf '%s\n' "$key" > "$stamp"
 fi
 [[ "$mode" == format || "$mode" == ensure-format ]] && exit 0
+run_cached() {
+    if [[ "$preamble_kind" != automatic ]]; then
+        "$@"
+        return
+    fi
+    if "$@"; then
+        return 0
+    fi
+    rm -f -- "$stamp"
+    echo "LaTeX: automatic format replay failed; retrying with ordinary renderer" >&2
+    LATEX_FORCE=1 stock_build
+}
 # A previous converged full build can satisfy an unchanged fast or parallel request.
 # Explicit tuning/diagnostic overrides must execute the requested renderer.
 state_helper="$script_dir/latex-build-state.py"
@@ -303,12 +345,12 @@ fi
 if [[ "$mode" == fast && "$prepared" == 0 && "$format_changed" == 0 && -s "$stem.pdf" && -s "$stem.aux" ]]; then
     if [[ "$state_enabled" == 1 ]]; then
         checkpoints=$(python3 "$state_helper" checkpoint "$stem" "$key" "$synctex") || checkpoints=
-        pdflatex -recorder -fmt="$stem" "${opts[@]}" "$file"
+        run_cached pdflatex -recorder -fmt="$stem" "${opts[@]}" "$file"
         record_figure_hint
         python3 "$state_helper" record "$stem" "$key" "$synctex" "$source_guard" "$checkpoints"
         exit 0
     fi
-    pdflatex -fmt="$stem" "${opts[@]}" "$file"
+    run_cached pdflatex -fmt="$stem" "${opts[@]}" "$file"
     record_figure_hint
     exit 0
 fi
@@ -319,10 +361,10 @@ if [[ "$state_enabled" == 1 ]]; then
     if [[ -z "$source_guard" ]]; then
         source_guard=$(python3 "$state_helper" guard "$stem" "$key" "$synctex") || source_guard=
     fi
-    latexmk "${force[@]}" -pdf "-pdflatex=pdflatex -fmt=$stem %O %S" "${opts[@]}" "$file"
+    run_cached latexmk "${force[@]}" -pdf "-pdflatex=pdflatex -fmt=$stem %O %S" "${opts[@]}" "$file"
     record_figure_hint
     python3 "$state_helper" record "$stem" "$key" "$synctex" "$source_guard"
 else
-    latexmk "${force[@]}" -pdf "-pdflatex=pdflatex -fmt=$stem %O %S" "${opts[@]}" "$file"
+    run_cached latexmk "${force[@]}" -pdf "-pdflatex=pdflatex -fmt=$stem %O %S" "${opts[@]}" "$file"
     record_figure_hint
 fi

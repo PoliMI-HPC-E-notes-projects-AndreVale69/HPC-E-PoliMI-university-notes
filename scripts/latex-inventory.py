@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Report candidate document roots and build capabilities without compiling."""
 import argparse
+import importlib.util
 import json
 import re
 import subprocess
 from pathlib import Path
+
+
+spec = importlib.util.spec_from_file_location("preamble", Path(__file__).with_name("latex-preamble.py"))
+preamble = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(preamble)
 
 
 def inventory(root):
@@ -31,6 +37,7 @@ def inventory(root):
             {
                 "path": name,
                 "preamble_marker": marker,
+                "automatic_preamble_candidate": bool(preamble.boundary(source, "auto")),
                 "named_tikz_cache_hint": external,
                 "direct_include_count": len(includes),
                 "default_path": "precompiled" if marker else "latexmk",
@@ -48,10 +55,11 @@ def main():
     if args.json:
         print(json.dumps(rows, indent=2))
     else:
-        print("Preamble  Named TikZ  Includes  Document")
+        print("Preamble  Auto candidate  Named TikZ  Includes  Document")
         for r in rows:
             print(
                 f"{'yes' if r['preamble_marker'] else 'no':9} "
+                f"{'yes' if r['automatic_preamble_candidate'] else 'no':15} "
                 f"{'yes' if r['named_tikz_cache_hint'] else 'no':11} "
                 f"{r['direct_include_count']:8}  {r['path']}"
             )

@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 import sys
 
-def capture(main, fls, out):
+def capture(main, fls, out, generated_loader=None):
     cwd = Path.cwd().resolve()
     root = Path(main).resolve()
+    generated_loader = Path(generated_loader).resolve() if generated_loader else None
     entries = set()
     for line in Path(fls).read_text(errors="surrogateescape").splitlines():
         if not line.startswith("INPUT "):
@@ -17,6 +18,8 @@ def capture(main, fls, out):
         if not p.is_absolute():
             p = cwd / p
         p = p.resolve()
+        if p == generated_loader:
+            continue  # Generated loader is derived from separately keyed sources.
         if p == root:
             continue  # The root preamble is hashed separately, not its body.
         if not p.is_file():
@@ -59,9 +62,9 @@ def fingerprint(manifest):
     print(h.hexdigest())
 
 if __name__ == "__main__":
-    if len(sys.argv)==5 and sys.argv[1]=="capture":
+    if len(sys.argv) in (5,6) and sys.argv[1]=="capture":
         capture(*sys.argv[2:])
     elif len(sys.argv)==3 and sys.argv[1]=="fingerprint":
         fingerprint(sys.argv[2])
     else:
-        raise SystemExit("usage: latex-fmt-deps.py capture main.tex input.fls output.json | fingerprint manifest.json")
+        raise SystemExit("usage: latex-fmt-deps.py capture main.tex input.fls output.json [generated-loader] | fingerprint manifest.json")

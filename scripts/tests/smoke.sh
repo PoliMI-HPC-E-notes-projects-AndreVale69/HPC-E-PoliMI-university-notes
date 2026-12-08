@@ -173,4 +173,24 @@ if command -v pdftoppm >/dev/null; then
     cmp "$tmp/pending-stock.ppm" "$tmp/pending-auto.ppm"
 fi
 
+# A missing or incompatible optional engine must not prevent a normal build.
+mkdir "$tmp/fastdump-fallback"
+cp "$tmp/auto/original" "$tmp/fastdump-fallback/example.tex"
+run fastdump_missing env LATEX_PREAMBLE=auto LATEX_FASTDUMP_BIN="$tmp/missing-pdftex" "$builder" full "$tmp/fastdump-fallback/example.tex"
+grep -q 'FastDump unavailable' "$tmp/fastdump_missing.log"
+test -s "$tmp/fastdump-fallback/.example.fmt.sha256"
+# A version-compatible executable that fails during INITEX must also recover.
+cat > "$tmp/failing-pdftex" <<'SH'
+#!/usr/bin/env bash
+if [[ "${1:-}" == --version ]]; then
+    exec pdftex --version
+fi
+exit 1
+SH
+chmod +x "$tmp/failing-pdftex"
+run fastdump_failed env LATEX_PREAMBLE=auto LATEX_FASTDUMP_BIN="$tmp/failing-pdftex" LATEX_FORCE=1 "$builder" full "$tmp/fastdump-fallback/example.tex"
+grep -q 'FastDump failed; retrying stock format generation' "$tmp/fastdump_failed.log"
+test -s "$tmp/fastdump-fallback/.example.fmt.sha256"
+test -s "$tmp/fastdump-fallback/example.pdf"
+
 echo 'All smoke tests passed.'

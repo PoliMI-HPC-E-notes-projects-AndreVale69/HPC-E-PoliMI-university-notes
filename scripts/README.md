@@ -350,6 +350,30 @@ The standard build smoke tests cover missing and failing optional engines.
 The default renderer and editor configuration remain unchanged.
 
 
+## Experimental native box format regression
+
+The standalone fixture exercises native TeX boxes for ordinary TikZ and
+Quantikz diagrams, with a circuit-only redump followed by a TikZ-only
+redump that must retain the edited circuit. It generates an isolated
+loader from the installed mylatexformat and the repository adapter.
+Only the reserved fixture update job bypasses normal document startup.
+
+\`\`\`bash
+python3 scripts/tests/native-box-format-smoke.py
+python3 scripts/tests/native-box-format-smoke.py --fastdump "$HOME/latex-fastdump/bin/pdftex"
+\`\`\`
+
+The test compares extracted text and 120 DPI page rasters against
+ordinary pdfLaTeX; when FastDump is selected, it also compares the
+decompressed format hashes with stock INITEX at each update. It needs
+TikZ, Quantikz, Poppler and the installed pdfTeX toolchain.
+
+This is a research regression, not a production caching mode. Moving
+arbitrary graphics from the document body to the preamble can change
+fonts, styles, counters, labels, PDF resources and layout. The fixture
+does not establish eligibility, dependency invalidation, SyncTeX
+equivalence or performance for real documents.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

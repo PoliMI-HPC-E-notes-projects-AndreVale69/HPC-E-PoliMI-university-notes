@@ -358,10 +358,10 @@ redump that must retain the edited circuit. It generates an isolated
 loader from the installed mylatexformat and the repository adapter.
 Only the reserved fixture update job bypasses normal document startup.
 
-\`\`\`bash
+```bash
 python3 scripts/tests/native-box-format-smoke.py
 python3 scripts/tests/native-box-format-smoke.py --fastdump "$HOME/latex-fastdump/bin/pdftex"
-\`\`\`
+```
 
 The test compares extracted text and 120 DPI page rasters against
 ordinary pdfLaTeX; when FastDump is selected, it also compares the

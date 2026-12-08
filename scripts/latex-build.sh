@@ -63,11 +63,36 @@ if ! preamble_kind=$(python3 "$preamble_helper" kind "$preamble_mode" "$file"); 
 fi
 stamp=".$stem.fmt.sha256"
 manifest=".$stem.fmt.inputs.json"
+fastdump_helper="$script_dir/latex-fastdump.py"
+fastdump_bin=
+if [[ -n "${LATEX_FASTDUMP_BIN:-}" ]]; then
+    if python3 "$fastdump_helper" check "$LATEX_FASTDUMP_BIN"; then
+        fastdump_bin="$LATEX_FASTDUMP_BIN"
+    else
+        echo "LaTeX: FastDump unavailable; using stock format generator" >&2
+    fi
+fi
+dump_format() {
+    if [[ -n "$fastdump_bin" ]]; then
+        echo "LaTeX: generating format with FastDump"
+        if python3 "$fastdump_helper" run "$fastdump_bin" "$@"; then
+            return 0
+        fi
+        # A failed generator must never publish a partial format.
+        rm -f -- "$tmp/$stem.fmt" "$tmp/$stem.fls"
+        echo "LaTeX: FastDump failed; retrying stock format generation" >&2
+    fi
+    pdftex "$@"
+}
+
 compute_key() {
     {
         printf '%s\n' "$preamble_kind" "$preamble_mode"
         python3 "$preamble_helper" prefix "$preamble_mode" "$file" || return 1
         sha256sum "$preamble_helper" "$dep_helper" "$(command -v pdftex)"
+        if [[ -n "$fastdump_bin" ]]; then
+            sha256sum "$fastdump_helper" "$fastdump_bin"
+        fi
         date +%F
         pdftex --version
         for input in "$(kpsewhich mylatexformat.ltx)" "$(kpsewhich -engine=pdftex -format=fmt pdflatex.fmt || true)"; do
@@ -96,7 +121,7 @@ if [[ "$mode" == format || ! -s "$stem.fmt" || ! -f "$stamp" || "$(cat "$stamp")
             python3 "$preamble_helper" adapter "$(kpsewhich mylatexformat.ltx)" "$loader" || exit 1
             capture_extra=("$loader")
         fi
-        pdftex -ini -recorder -shell-escape -interaction=nonstopmode -halt-on-error -output-directory="$tmp" -jobname="$stem" '&pdflatex' "$loader" "$file" &&
+        dump_format -ini -recorder -shell-escape -interaction=nonstopmode -halt-on-error -output-directory="$tmp" -jobname="$stem" '&pdflatex' "$loader" "$file" &&
         test -s "$tmp/$stem.fmt" &&
         python3 "$dep_helper" capture "$file" "$tmp/$stem.fls" "$tmp/inputs.json" "${capture_extra[@]}" &&
         test "$prefix_before" = "$(python3 "$preamble_helper" prefix "$preamble_mode" "$file" | sha256sum)" &&
@@ -115,7 +140,7 @@ if [[ "$mode" == format || ! -s "$stem.fmt" || ! -f "$stamp" || "$(cat "$stamp")
 fi
 [[ "$mode" == format || "$mode" == ensure-format ]] && exit 0
 run_cached() {
-    if [[ "$preamble_mode" != auto ]]; then
+    if [[ "$preamble_mode" != auto && -z "$fastdump_bin" ]]; then
         "$@"
         return
     fi
@@ -123,7 +148,11 @@ run_cached() {
         return 0
     fi
     rm -f -- "$stamp"
-    echo "LaTeX: automatic format replay failed; retrying with ordinary renderer" >&2
+    if [[ "$preamble_mode" == auto ]]; then
+        echo "LaTeX: automatic format replay failed; retrying with ordinary renderer" >&2
+    else
+        echo "LaTeX: FastDump format replay failed; retrying with ordinary renderer" >&2
+    fi
     LATEX_FORCE=1 stock_build
 }
 # A previous converged build can satisfy an unchanged full, fast or parallel request.

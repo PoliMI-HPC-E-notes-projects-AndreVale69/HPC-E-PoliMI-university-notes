@@ -1,0 +1,90 @@
+--- a/texk/web2c/pdftexdir/pdftex.web
++++ b/texk/web2c/pdftexdir/pdftex.web
+@@ -3299,34 +3299,53 @@
+-@ Just before \.{INITEX} writes out the memory, it sorts the doubly linked
+-available space list. The list is probably very short at such times, so a
+-simple insertion sort is used. The smallest available location will be
+-pointed to by |rover|, the next-smallest by |rlink(rover)|, etc.
+-
+-@p @!init procedure sort_avail; {sorts the available variable-size nodes
+-  by location}
+-var p,@!q,@!r: pointer; {indices into |mem|}
+-@!old_rover:pointer; {initial |rover| setting}
+-begin p:=get_node(@'10000000000); {merge adjacent free areas}
+-p:=rlink(rover); rlink(rover):=max_halfword; old_rover:=rover;
+-while p<>old_rover do @<Sort \(p)|p| into the list starting at |rover|
+-  and advance |p| to |rlink(p)|@>;
+-p:=rover;
+-while rlink(p)<>max_halfword do
+-  begin llink(rlink(p)):=p; p:=rlink(p);
+-  end;
+-rlink(p):=rover; llink(rover):=p;
+-end;
+-tini
+-
+-@ The following |while| loop is guaranteed to
+-terminate, since the list that starts at
+-|rover| ends with |max_halfword| during the sorting procedure.
+-
+-@<Sort \(p)|p|...@>=
+-if p<rover then
+-  begin q:=p; p:=rlink(q); rlink(q):=rover; rover:=q;
+-  end
+-else  begin q:=rover;
+-  while rlink(q)<p do q:=rlink(q);
+-  r:=rlink(p); rlink(p):=rlink(q); rlink(q):=p; p:=r;
+-  end
+-
++@ Just before \.{INITEX} writes out the memory, it sorts the doubly linked
++available space list. A fragmented format can contain many free blocks.
++Bottom-up merge sort takes logarithmically many passes over the list and
++requires only a constant number of temporary variables. The smallest
++available location will be pointed to by |rover|, the next-smallest by
++|rlink(rover)|, etc.
++
++@p @!init procedure sort_avail; {sorts the available variable-size nodes
++  by location}
++var p,@!q,@!r,@!sort_tail,@!sort_head:pointer; {indices into |mem|}
++@!run_width,@!left_count,@!right_count,@!merges,@!i:integer;
++begin p:=get_node(@'10000000000); {merge adjacent free areas}
++rlink(llink(rover)):=max_halfword; {temporarily open the ring}
++run_width:=1;
++repeat
++  p:=rover; sort_head:=max_halfword; sort_tail:=max_halfword; merges:=0;
++  while p<>max_halfword do
++    begin incr(merges);
++    q:=p; left_count:=0; i:=0;
++    while (i<run_width)and(q<>max_halfword) do
++      begin incr(i); incr(left_count); q:=rlink(q);
++      end;
++    right_count:=run_width;
++    while (left_count>0)or((right_count>0)and(q<>max_halfword)) do
++      begin
++      if left_count=0 then
++        begin r:=q; q:=rlink(q); decr(right_count);
++        end
++      else if (right_count=0)or(q=max_halfword) then
++        begin r:=p; p:=rlink(p); decr(left_count);
++        end
++      else if p<q then
++        begin r:=p; p:=rlink(p); decr(left_count);
++        end
++      else begin r:=q; q:=rlink(q); decr(right_count);
++        end;
++      if sort_tail=max_halfword then sort_head:=r
++      else rlink(sort_tail):=r;
++      sort_tail:=r;
++      end;
++    p:=q;
++    end;
++  rlink(sort_tail):=max_halfword; rover:=sort_head;
++  if merges>1 then run_width:=run_width+run_width;
++until merges=1;
++p:=rover;
++while rlink(p)<>max_halfword do
++  begin llink(rlink(p)):=p; p:=rlink(p);
++  end;
++rlink(p):=rover; llink(rover):=p;
++end;
++tini
++

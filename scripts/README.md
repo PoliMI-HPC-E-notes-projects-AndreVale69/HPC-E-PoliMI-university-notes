@@ -136,6 +136,7 @@ is not guaranteed.
 | Environment variable | Purpose |
 | --- | --- |
 | LATEX_PREAMBLE | explicit (default), auto (experimental), adaptive (local calibration), off (ordinary pdfLaTeX). |
+| LATEX_FASTDUMP_BIN | Absolute path to a trusted optional FastDump pdfTeX binary (format generation only). |
 | LATEX_BENCHMARK_REPORT | Absolute path to a local version-2 benchmark report for adaptive selection. |
 | LATEX_TEXLIVE_BIN | Executable directory of the selected TeX distribution. |
 | LATEX_JOBS | Positive parallel worker count (default: half of logical CPUs, capped at eight and bounded by available RAM). |
@@ -256,6 +257,99 @@ creation excluded). Small documents may become slower after format/cache
 overhead. The remaining roots require complete output validation; automatic
 mode is not yet the default on save.
 
+## Optional FastDump engine (experimental)
+
+The pdfTeX INITEX format dumper coalesces free memory blocks and sorts the
+resulting circular free list before writing it to disk. The original insertion
+sort can take quadratic time on fragmented formats. The source-level patch
+in [patches/pdftex-fastdump-2026.patch](patches/pdftex-fastdump-2026.patch)
+replaces that sort with bottom-up linked-list merge sort, preserving the
+canonical ascending ring and the coalescing step. It uses constant auxiliary
+space and takes O(n log n) time for n free blocks. It does not change ordinary
+typesetting, the format schema, or installed TeX Live files.
+
+### Build and validate
+
+Obtain the matching TeX Live 2026 source release from a trusted source
+([TeX Live source documentation](https://tug.org/texlive/svn/)); verify the
+source against its upstream release/checksum before building. The builder
+takes an unpacked source tree, copies it into a new output directory and
+applies the version-specific patch without fuzz. It builds pdfTeX with
+the other engines disabled. A C/C++ toolchain, GNU Make, patch and standard
+Linux build utilities are needed. The source and build directories can be
+large; keep them outside the repository.
+
+```bash
+LATEX_FASTDUMP_JOBS=4 scripts/latex-build-fastdump.sh \
+    /path/to/texlive-20260301-source "$HOME/latex-fastdump"
+```
+
+The optional executable is written to `$HOME/latex-fastdump/bin/pdftex`.
+The original TeX installation remains the runtime renderer and package
+provider. The build writes configuration and compilation logs, the engine
+version and SHA-256 checksums of the patch and binary.
+
+Run the included fragmented-format regression before using the executable:
+
+```bash
+python3 scripts/latex-fastdump-test.py \
+    --original "$(command -v pdftex)" \
+    --fastdump "$HOME/latex-fastdump/bin/pdftex" \
+    --output "$HOME/latex-fastdump-validation" --boxes 8192 --runs 3
+```
+
+The test fixes the build clock, alternates the engines, verifies identical
+decompressed format bytes and replays both formats using ordinary installed
+pdfLaTeX, comparing extracted text and 120 DPI rasters. A different engine
+version, incompatible format, or output mismatch is an error. It needs Poppler
+for the output checks. A synthetic fixture is not proof of compatibility with
+every document; compare real documents as well.
+
+### Use in the shared build pipeline
+
+```bash
+LATEX_FASTDUMP_BIN="$HOME/latex-fastdump/bin/pdftex" \
+LATEX_PREAMBLE=auto scripts/latex-build.sh full \
+    foundations-of-operations-research/notes/foundations-of-operations-research.tex
+```
+
+Only format-generation invocations use the optional binary. The normal
+pdfLaTeX engine still renders the document. The build checks the selected
+engine's version against the installed engine, resolves TeX Live's package
+tree using the installed tools, and fingerprints the optional binary in the
+format key. A missing, incompatible or failing binary falls back to the
+ordinary format generator; a failed format replay retries ordinary pdfLaTeX
+in the supported build modes. An explicitly selected executable is trusted
+local code: never point this variable at an untrusted binary.
+
+FastDump is opt-in. It accelerates sorting fragmented free lists, not
+package initialization, graphics generation or ordinary document rendering.
+Small formats may not benefit; the largest expected gain is for incremental
+updates to formats containing many cached native TeX boxes. Incremental
+native-box caching is not yet a portable public feature.
+
+### Validation on TeX Live 2026
+
+On Linux, pdfTeX 1.40.29 was built from the 20260301 source tree.
+The 2-box and 32-box fixtures and three repeated 8,192-box fixtures
+produced identical decompressed format SHA-256 values with a fixed build
+clock and identical text/raster output when replayed using installed
+pdfLaTeX. The median dump times for the larger synthetic fixture were
+0.511 s (unpatched) and 0.452 s (patched).
+
+An additional existing research fixture updated one native Quantikz box
+inside a large precompiled format. The unpatched engine took 15.26 s
+and the patched engine 1.92 s, with identical decompressed format bytes.
+The installed pdfLaTeX subsequently rendered all 585 pages identically
+at 120 DPI, with identical extracted text. This is a single comparison
+of an existing -O3 unpatched build and the portable -O2 patched build,
+not a controlled compiler-flag comparison or a guarantee of document
+build speedup. The fixture itself is not part of the public workflow.
+
+The standard build smoke tests cover missing and failing optional engines.
+The default renderer and editor configuration remain unchanged.
+
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and
@@ -264,8 +358,9 @@ disposable directories, not the course sources. The benchmark runner compares cl
 document checkpoints and page rasters. Full-corpus and SyncTeX equivalence
 validation remain ongoing.
 
-The native Quantikz box cache, incremental format updates, FastDump engine
-patch, PGO/LTO builds and Memoize renderer are research prototypes. They are
+The native Quantikz box cache, incremental format updates, PGO/LTO builds
+and Memoize renderer are research prototypes. FastDump is separately available
+as an experimental source patch and optional local build. They are
 not required by this public workflow and are intentionally not distributed as
 machine-specific binaries or serialized snapshots. Generalizing their context
 analysis, dependency invalidation and cross-document validation is the next

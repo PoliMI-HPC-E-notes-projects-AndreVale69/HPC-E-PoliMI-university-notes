@@ -28,7 +28,7 @@ m.load_manifest(Path(sys.argv[2]))
 PY
 mkdir "$destination"
 base="$destination/reference"
-LATEX_FASTDUMP_JOBS="$jobs" bash "$scripts/latex-build-fastdump.sh" "$source_tree" "$base"
+CC=gcc CXX=g++ LATEX_FASTDUMP_JOBS="$jobs" bash "$scripts/latex-build-fastdump.sh" "$source_tree" "$base"
 build="$base/build/texk/web2c"
 profiles="$destination/profiles"
 mkdir "$profiles" "$destination/bin"

@@ -872,6 +872,52 @@ and TeX execution or establish SyncTeX equivalence. A production caller
 must use immutable inputs, bind receipts to actual validation runs,
 and handle context eligibility and recovery before enabling reuse.
 
+## Native box candidate inventory and navigation gate
+
+`pdftex-box-inventory.py` scans tracked TeX files without executing or
+rewriting them. It reports source locations and SHA-256 fingerprints of
+lexically recognized TikZ/Quantikz environments and flags unreviewed
+commands, file reads, dynamic state, layout dependencies, nested
+environments and nearby context changes.
+
+```bash
+python3 scripts/pdftex-box-inventory.py --output "$HOME/box-inventory.json"
+```
+
+The X58 inventory found 273 top-level figure environments in 1,102
+tracked TeX files, with 119 simple research candidates and 154 requiring
+review. Quantum Computing contained 159 environments, including 122
+Quantikz circuits. These are lexical counts, not counts of reachable or
+rendered figures. A simple candidate is not an eligibility certificate.
+The scanner does not interpret expansion, conditional execution, arbitrary
+category code changes, macro redefinitions, inherited TikZ keys or full
+document context. Common literal-code environments and comments are
+masked; unrecognized lexical constructs can still affect the inventory.
+
+Native box replay has an additional correctness gate: SyncTeX navigation.
+The research probe compares ordinary rendering with a box built during
+INITEX from the same standalone circuit source:
+
+```bash
+python3 scripts/tests/native-box-synctex-probe.py \
+    --output "$HOME/box-navigation-probe"
+```
+
+The probe deliberately exits nonzero when navigation differs, even if
+the extracted text and 120 DPI rasters are identical. In the initial
+X58 experiment, all three circuit source-line queries and all 17 inverse
+positions differed. The cached replay did not contain a SyncTeX input
+tag for the circuit file. The same issue was reproduced with a circuit
+from the Quantum Computing scheduling section. The fixture establishes
+a specific navigation regression, not a universal result for every
+possible native box implementation.
+
+Do not enable native box caching in the editor renderer until this
+regression is resolved and independent full-document navigation checks
+pass. The existing preamble cache and separate isolated externalization
+experiments are unaffected by this native-box probe. No course source
+is transformed by the inventory or the probe.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

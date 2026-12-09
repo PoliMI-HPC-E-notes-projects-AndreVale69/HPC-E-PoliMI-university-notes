@@ -672,6 +672,80 @@ The incremental path is not a generally safe transformation of arbitrary
 TeX input. Eligibility, dependency tracking, context changes and SyncTeX
 equivalence must be independently established before production use.
 
+## Explicit native box dependency planning
+
+`pdftex-box-deps.py` is a standalone research planner for explicitly
+declared, previously validated native box workloads. It neither parses
+arbitrary TeX nor transforms a document or writes a format. A local
+manifest declares shared format inputs, box-local source/resource files,
+and dependencies between boxes:
+
+```json
+{
+  "version": 1,
+  "context_sha256": "<64 lowercase hexadecimal digits>",
+  "shared": ["preamble.tex", "styles.tex"],
+  "boxes": {
+    "diagramA": {
+      "source": "figures/a.tex",
+      "inputs": ["images/data.pdf"],
+      "depends_on": []
+    },
+    "diagramB": {
+      "source": "figures/b.tex",
+      "inputs": [],
+      "depends_on": ["diagramA"]
+    }
+  }
+}
+```
+
+All file paths are relative to the declared root. The caller must supply
+a trusted context fingerprint incorporating the format, engine, package
+environment, and relevant execution context. Shared inputs include
+definitions evaluated when the format is generated. A box-local input
+must be safe to reread while regenerating the box from the existing
+format; a change to definitions already loaded in the format is shared,
+not local. Dependencies are explicit, not inferred. Every undeclared
+context change or input is outside this research model.
+
+Capture a state only after independently validating the corresponding
+format and its rendered output, then compare against a changed workload:
+
+```bash
+python3 scripts/pdftex-box-deps.py capture --root /path/to/fixture \
+    --manifest /path/to/manifest.json --state /path/to/validated-state.json
+python3 scripts/pdftex-box-deps.py plan --root /path/to/fixture \
+    --manifest /path/to/manifest.json --state /path/to/validated-state.json
+```
+
+The planner hashes file contents, rejects symlinks, missing files,
+unstable snapshots and cyclic or incomplete graphs, and returns one of:
+
+- `reuse`: no declared dependency changed;
+- `update`: a local source/resource changed; regenerate affected boxes
+  and their transitive dependents in topological order;
+- `rebuild`: shared inputs, declared context or topology changed;
+- `ordinary`: invalid/unavailable inputs or snapshot (nonzero exit).
+
+A plan is advisory, not authorization to skip rendering. It does not
+verify the cached format's identity or SyncTeX behavior, discover hidden
+dependencies, establish eligibility, or atomically bind a snapshot to
+a successfully published format. These are prerequisites for any
+production integration. The default renderer is unchanged.
+
+Run the real context counterexamples with:
+
+```bash
+python3 scripts/tests/native-box-context-smoke.py
+```
+
+The independent fixed-label diagram is equivalent. Redefining a macro
+or changing a counter in the document body changes extracted text and
+rasters; changing the font size or TikZ style changes rasters even when
+extracted text is identical. These expected counterexamples demonstrate
+why unchanged figure text alone cannot establish safe native box reuse.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

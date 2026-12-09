@@ -374,6 +374,47 @@ fonts, styles, counters, labels, PDF resources and layout. The fixture
 does not establish eligibility, dependency invalidation, SyncTeX
 equivalence or performance for real documents.
 
+## SyncTeX navigation parity
+
+After a benchmark completes, compare the editor navigation behavior of the
+retained stock and cached builds independently of the timed compilation:
+
+```bash
+python3 scripts/synctex-check.py \
+    --benchmark "$HOME/latex-benchmark-for" \
+    --output "$HOME/latex-benchmark-for-synctex.json"
+```
+
+The validator requires the TeX Live `synctex` command and existing PDFs and
+SyncTeX maps (plain or gzip). For a single pair, use `--pair DIRECTORY
+--document MAIN.tex`, where DIRECTORY contains the two build directories
+`stock/` and `cached/`.
+
+It discovers local TeX inputs throughout both SyncTeX maps, checks that their
+source bytes agree, samples eligible nonempty, noncomment lines, and compares
+the complete sets of forward page/geometry results. It then samples the union
+of reported PDF coordinates and compares inverse source paths, line numbers
+and columns. Build-directory prefixes are normalized; geometry and source
+positions must agree exactly. Missing results on both sides are counted
+separately, never as successful mappings. A mismatch, a missing build or map,
+a source mismatch, or no successful mappings in either direction fails the
+document. When reading a benchmark report, incomplete and fallback builds
+also fail validation rather than being presented as cached parity.
+
+By default, the sample covers up to 12 lines per discovered local source and
+500 distinct reverse locations per document. Set `--lines-per-file 0` and
+`--reverse-points 0` for exhaustive queries over the eligible lines and
+derived coordinates. The JSON report records coverage, exclusions, counts
+and mismatches. Unpaired generated inputs are reported separately; preamble
+lines of the main file and external package sources are outside the forward
+query scope. Reverse positions come from forward results, not every possible
+point on every PDF page. These are navigation regression checks, not a proof
+of identical internal SyncTeX files or all possible editor interactions.
+
+Run this after the benchmark, not concurrently with timed measurements.
+The standalone validator does not change the renderer or adaptive policy.
+Keep its reports outside the repository.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

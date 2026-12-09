@@ -592,6 +592,26 @@ worker failure and verifies identical output after serial recovery. The mode
 remains experimental pending full end-to-end timings and cross-document
 validation.
 
+### Independent worker performance comparisons
+
+Use the separate benchmark to compare stock, default staged and isolated
+cached rendering from identical tracked-source snapshots:
+
+```bash
+python3 scripts/pdftex-worker-benchmark.py \
+    --document artificial-neural-networks-and-deep-learning/notes/artificial-neural-networks-and-deep-learning.tex \
+    --output "$HOME/latex-worker-comparison" --jobs 6 --runs 1 --warm-runs 1
+```
+
+Cold trials start from independent copies without generated caches. Warm
+trials force the regular full build; they do not simulate an edit. Every
+pair must agree on all page rasters, extracted text and main checkpoints.
+The report distinguishes successful isolation from serial recovery and
+rejects cold trials that did not actually execute isolation. Increase
+`--runs` for repeated cold measurements and run without unrelated load
+before interpreting timings. These experimental reports are not accepted
+by adaptive calibration.
+
 ## Experimental GCC LTO builds
 
 Build a source-matched stock or FastDump engine with GCC link-time

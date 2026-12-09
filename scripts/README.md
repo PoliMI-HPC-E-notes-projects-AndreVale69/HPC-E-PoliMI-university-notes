@@ -798,6 +798,80 @@ eventually be bound to the exact validated format and manifest in a
 transactional cache entry. The current audit alone must not authorize
 format reuse or replace the ordinary renderer.
 
+## Transactional native box format store
+
+The standalone `pdftex-box-store.py` research store binds an explicitly
+validated native-box format to its dependency snapshot, recorder audit,
+engine fingerprint and validation receipt. It is not connected to the
+default renderer and does not discover or certify box eligibility.
+
+Each content-addressed generation contains:
+
+```text
+cache/
+  current
+  lock
+  entries/<generation-sha256>/
+    format.fmt
+    snapshot.json
+    audit.json
+    validation.json
+    entry.json
+```
+
+A trusted build/validation caller supplies the actual artifacts and a
+version-1 JSON validation receipt containing `format_sha256`,
+`snapshot_sha256`, `audit_sha256`, `engine_sha256`, `dpi`, `pages`,
+`raster_exact`, `text_exact` and `checkpoints_exact`. The receipt must
+bind exact file bytes, establish a nonempty page comparison at 120 DPI
+or higher and affirm all three equivalence checks. It is a trusted
+caller attestation, not a signature or independent proof of rendering.
+The store verifies the compressed stream, snapshot consistency, audit
+coverage and observed external input hashes.
+
+```bash
+python3 scripts/pdftex-box-store.py --cache /path/to/cache publish \
+    --expected none --format /path/to/base.fmt \
+    --snapshot /path/to/snapshot.json --audit /path/to/audit.json \
+    --validation /path/to/validation.json --engine /absolute/path/to/pdftex
+
+python3 scripts/pdftex-box-store.py --cache /path/to/cache plan \
+    --root /path/to/workload --manifest /path/to/manifest.json \
+    --engine /absolute/path/to/pdftex
+```
+
+For later publications, supply the observed current generation rather
+than `none`. An incremental audit must cover exactly the planned dirty
+boxes, record the exact parent's format hash and retain all previously
+observed external dependencies. A changed engine or context requires
+a fresh dump. Corrupt or incomplete entries fail closed.
+
+The Linux local-filesystem implementation serializes writers with
+`flock`, stages and synchronizes every artifact and commits the
+`current` pointer with atomic rename. Readers see a complete old or new
+generation. A failed operation before pointer replacement leaves the
+previous generation selected; an error after replacement may already
+have committed, so inspect the pointer before retrying. Previous
+generations and unreferenced completed entries are retained; there is
+no automatic garbage collection or rollback selection. Do not edit
+cache files in place. The protocol is intended for cooperative local
+processes, not untrusted writers or distributed/network filesystems.
+
+The real two-box regression exercises initial publication, one-box
+incremental redump, ordinary/replay text, raster and auxiliary
+comparison, parent retention and unchanged dependency planning:
+
+```bash
+python3 scripts/tests/native-box-store-smoke.py
+```
+
+Additional unit tests cover stale and concurrent writers, corruption,
+mismatched receipts, wrong parents and injected pre-commit failures.
+The store does not guarantee atomicity between external source edits
+and TeX execution or establish SyncTeX equivalence. A production caller
+must use immutable inputs, bind receipts to actual validation runs,
+and handle context eligibility and recovery before enabling reuse.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

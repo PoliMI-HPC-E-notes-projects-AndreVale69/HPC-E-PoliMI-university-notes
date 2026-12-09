@@ -1047,6 +1047,58 @@ bind the complete tag history to the validated generation and verify
 both navigation directions on independent full-document workloads.
 The ordinary preamble cache does not require this experiment.
 
+## Worker scaling and incremental edit experiments
+
+After the initial isolated worker comparison, use
+`pdftex-worker-sweep.py` for fresh stock-versus-isolated builds at
+specified worker counts. Each candidate receives its own tracked-source
+copy; every measured output must pass the PDF raster, text, checkpoint
+and sampled bidirectional SyncTeX gates. Documents without named
+externalization targets may pass as ordinary cached builds, but their
+report explicitly records that isolation was not exercised.
+
+```bash
+python3 scripts/pdftex-worker-sweep.py \
+    --document artificial-neural-networks-and-deep-learning/notes/artificial-neural-networks-and-deep-learning.tex \
+    --jobs 3 6 9 12 --runs 2 --output "$HOME/latex-worker-sweep"
+```
+
+The optional `--batch-helper` uses the independently verified native
+navigation adapter; `--verify-batch` additionally checks every query
+against the installed CLI. Each repetition rotates candidate counts.
+A fresh stock build is shared within a repetition, so the timings are
+not a fully randomized balanced design. Only completed candidates with
+actual isolation and no serial recovery should influence worker-count
+selection.
+
+`pdftex-edit-benchmark.py` measures a sequence of explicit edits after
+the initial cold build, without forced recompilation. A JSON manifest
+contains an array of objects with `name`, `file` (relative to the
+document directory), `old` and `new` strings. Each replacement must
+match exactly once. The experiment applies each edit to both disposable
+copies, runs normal compilation and requires equivalent PDF output and
+sampled SyncTeX navigation before the next edit. The latest working
+artifacts represent the last tested state; validation reports and build
+logs are retained per step.
+
+```bash
+python3 scripts/pdftex-edit-benchmark.py \
+    --document distributed-systems/notes/distributed-systems.tex \
+    --manifest /path/to/edits.json --jobs 6 --output "$HOME/latex-edits"
+```
+
+Neither experimental report is an adaptive calibration. Worker-count
+selection should use repeated successful measurements and account for
+available memory. No course source is modified.
+
+The FastDump build recipe also accepts the explicit research setting
+`LATEX_FASTDUMP_CODEC=0` for uncompressed gzip format streams, with
+source-hash verification; level one remains the default. The same
+setting is inherited by the isolated PGO reference recipe, enabling
+combined codec/PGO experiments without changing installed engines.
+Validate format compatibility, size, replay, and real document outputs
+before choosing this variant.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

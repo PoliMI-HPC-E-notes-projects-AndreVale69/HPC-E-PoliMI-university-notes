@@ -1,0 +1,130 @@
+--- a/texk/web2c/synctexdir/synctex.c
++++ b/texk/web2c/synctexdir/synctex.c
+@@ -535,6 +535,68 @@
+ 
+ static inline int synctex_record_preamble(void);
+ static inline int synctex_record_input(integer tag, char *name);
++/* HPC research prototype: opt-in dump tag export and replay reservation.
++ * The caller must keep workload paths and format/sidecar binding intact. */
++static unsigned int hpc_tag_counter = 0, hpc_root_tag = 0;
++static char **hpc_saved_names = NULL;
++static unsigned int hpc_saved_count = 0;
++static FILE *hpc_tag_export = NULL;
++static int hpc_tag_initialized = 0;
++
++static void hpc_tag_error(const char *msg) {
++    fprintf(stderr, "HPC SyncTeX tag experiment: %s\n", msg);
++    exit(EXIT_FAILURE);
++}
++
++static void hpc_tag_init(void) {
++    const char *input = getenv("HPC_SYNCTEX_IMPORT");
++    const char *output = getenv("HPC_SYNCTEX_EXPORT");
++    FILE *f;
++    char line[8192];
++    if (hpc_tag_initialized) return;
++    hpc_tag_initialized = 1;
++    if (input && output) hpc_tag_error("import and export are exclusive");
++    if (output) {
++        hpc_tag_export = fopen(output, "wx");
++        if (!hpc_tag_export) hpc_tag_error("cannot create tag export");
++    }
++    if (!input) return;
++    f = fopen(input, "r");
++    if (!f) hpc_tag_error("cannot read tag import");
++    hpc_saved_names = calloc(100001, sizeof(*hpc_saved_names));
++    if (!hpc_saved_names) hpc_tag_error("allocation failure");
++    while (fgets(line, sizeof(line), f)) {
++        char *end, *name;
++        unsigned long tag = strtoul(line, &end, 10);
++        size_t n = strlen(line);
++        if (!n || line[n-1] != '\n' || *end != '\t' ||
++            tag != hpc_saved_count + 1 || tag > 100000)
++            hpc_tag_error("invalid tag import");
++        line[n-1] = 0;
++        name = end+1;
++        if (!*name || strchr(name, '\r') || strchr(name, '\t'))
++            hpc_tag_error("invalid tag name");
++        hpc_saved_names[++hpc_saved_count] = strdup(name);
++        if (!hpc_saved_names[hpc_saved_count]) hpc_tag_error("allocation failure");
++    }
++    if (ferror(f) || !hpc_saved_count) hpc_tag_error("empty or unreadable import");
++    fclose(f);
++    hpc_tag_counter = hpc_saved_count;
++}
++
++static void hpc_tag_record(unsigned int tag) {
++    if (hpc_tag_export) {
++        char *name = SYNCTEX_GET_CURRENT_NAME();
++        if (!name || !*name || strpbrk(name, "\t\r\n") ||
++            strlen(name) > 8000 || tag > 100000)
++            hpc_tag_error("unsupported exported name");
++        if (fprintf(hpc_tag_export, "%u\t%s\n", tag, name) < 0 ||
++            fflush(hpc_tag_export) != 0)
++            hpc_tag_error("tag export write failed");
++        SYNCTEX_FREE(name);
++    }
++}
++
+ 
+ static const char *synctex_suffix = ".synctex";
+ static const char *synctex_suffix_gz = ".gz";
+@@ -718,7 +780,11 @@
+                     the_busy_name = NULL;
+                     /*  print the preamble, this is quite an UTF8 file  */
+                     if (NULL != synctex_ctxt.root_name) {
+-                        synctex_record_input(1, synctex_ctxt.root_name);
++                        synctex_record_input(hpc_root_tag, synctex_ctxt.root_name);
++                        for (unsigned int i = 1; i <= hpc_saved_count; ++i) {
++                            if (synctex_record_input(i, hpc_saved_names[i]) != SYNCTEX_NOERR)
++                                hpc_tag_error("cannot write imported tag");
++                        }
+                         SYNCTEX_FREE(synctex_ctxt.root_name);
+                         synctex_ctxt.root_name = NULL;
+                     }
+@@ -804,14 +870,14 @@
+  */
+ void synctexstartinput(void)
+ {
+-    static unsigned int synctex_tag_counter = 0;
++
+     
+     _synctex_read_command_line_option();
+ 
+     SYNCTEX_RETURN_IF_DISABLED;
+ #   if SYNCTEX_DEBUG
+     printf("\nwarning: Synchronize DEBUG: synctexstartinput %i",
+-           synctex_tag_counter);
++           hpc_tag_counter);
+     printf("\nwarning: SYNCTEX_VALUE=%i", SYNCTEX_VALUE);
+     printf("\nwarning: synctex_options=%0X\n", synctex_ctxt.options);
+ #   endif
+@@ -819,11 +885,12 @@
+     if (SYNCTEX_IS_OFF) {
+         return;
+     }
+-    /*  synctex_tag_counter is a counter uniquely identifying the file actually
++    /*  hpc_tag_counter is a counter uniquely identifying the file actually
+      *  open.  Each time tex opens a new file, synctexstartinput will increment this
+      *  counter  */
+-    if (~synctex_tag_counter > 0) {
+-        ++synctex_tag_counter;
++    hpc_tag_init();
++    if (~hpc_tag_counter > 0) {
++        ++hpc_tag_counter;
+     } else {
+         /*  we have reached the limit, subsequent files will be softly ignored
+          *  this makes a lot of files... even in 32 bits
+@@ -832,8 +899,10 @@
+         SYNCTEX_CURRENT_TAG = 0;
+         return;
+     }
+-    SYNCTEX_CURRENT_TAG = (int) synctex_tag_counter;     /*  -> *TeX.web  */
+-    if (synctex_tag_counter == 1) {
++    SYNCTEX_CURRENT_TAG = (int) hpc_tag_counter;     /*  -> *TeX.web  */
++    hpc_tag_record(hpc_tag_counter);
++    if (hpc_root_tag == 0) {
++        hpc_root_tag = hpc_tag_counter;
+         /*  this is the first file TeX ever opens, in general \jobname.tex we
+          *  do not know yet if synchronization will ever be enabled so we have
+          *  to store the file name, because we will need it later.

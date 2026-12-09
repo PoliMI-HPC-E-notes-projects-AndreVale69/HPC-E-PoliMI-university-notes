@@ -16,10 +16,19 @@ done
 if (( $# != 2 )); then echo "Usage: $0 {fast|full|parallel|format|ensure-format} main.tex" >&2; exit 2; fi
 script_dir="$(cd "$(dirname -- "$0")" && pwd)"
 worker_helper="$script_dir/latex-section-worker.py"
+isolated_helper="$script_dir/pdftex-isolated-workers.py"
 dep_helper="$script_dir/latex-fmt-deps.py"
 mode=$1
 doc=$2
 case "$mode" in fast|full|parallel|format|ensure-format) ;; *) echo "Invalid build mode: $mode" >&2; exit 2;; esac
+isolated_workers=${LATEX_ISOLATED_WORKERS:-off}
+case "$isolated_workers" in on|off) ;; *) echo "LATEX_ISOLATED_WORKERS must be on or off" >&2; exit 2;; esac
+if [[ "$isolated_workers" == on ]]; then
+    if [[ "${LATEX_WORKER_FMT:-off}" == on || "${LATEX_SECTION_WORKERS:-off}" == on || "${LATEX_DISCOVERY:-stock}" != stock && "${LATEX_DISCOVERY:-stock}" != auto ]]; then
+        echo "Isolated full-document workers require stock discovery and no specialized worker format" >&2
+        exit 2
+    fi
+fi
 cd "$(dirname -- "$doc")"
 file=$(basename -- "$doc")
 [[ "$file" == *.tex ]] || file+=.tex
@@ -161,7 +170,7 @@ state_helper="$script_dir/latex-build-state.py"
 state_enabled=0
 source_guard=
 if [[ "$stem" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-    if [[ "${LATEX_NOOP:-auto}" != off && "${LATEX_FORCE:-0}" != 1 && -z "${LATEX_JOBS:-}${LATEX_WORKER_FMT:-}${LATEX_SECTION_WORKERS:-}${LATEX_PARALLEL:-}${LATEX_DISCOVERY:-}${LATEX_FIGURE_PREFLIGHT:-}" ]]; then
+    if [[ "${LATEX_NOOP:-auto}" != off && "${LATEX_FORCE:-0}" != 1 && -z "${LATEX_JOBS:-}${LATEX_WORKER_FMT:-}${LATEX_SECTION_WORKERS:-}${LATEX_PARALLEL:-}${LATEX_DISCOVERY:-}${LATEX_FIGURE_PREFLIGHT:-}${LATEX_ISOLATED_WORKERS:-}" ]]; then
         state_enabled=1
         if [[ "$format_changed" == 0 ]] && python3 "$state_helper" check "$stem" "$key" "$synctex" "$mode"; then
             echo "LaTeX: unchanged inputs; reusing verified previous build"
@@ -194,7 +203,7 @@ prepare_tikz() (
     [[ "$workers" =~ ^[1-9][0-9]*$ ]] || { echo "LATEX_JOBS must be positive" >&2; exit 2; }
     # The current notes reference local files or paths relative to their course.
     # Preserve the relative directory depth of the document in staging.
-    exclude=(--exclude="/$stem.pdf" --exclude='/*.fmt' --exclude='/*.fdb_latexmk' --exclude='/*.fls' --exclude='/*.synctex*' --exclude='/*.log' --exclude='/*.figlist' --exclude='/*.makefile' --exclude='/.*.build.lock' --exclude='/.*.fmt.sha256' --exclude='/.*.fmt.inputs.json' --exclude='/.*.tikz.sha256' --exclude='/.*.format.*' --exclude='/.latex-preview/' --exclude='/latex-worker-generated.tex' --exclude='/latex-worker-generated.fmt' --exclude='/latex-worker-generated.log' --exclude='/latex-worker-generated.makefile' --exclude='/latex-worker-generated-cache/' --exclude='/.latex-section-workers/' --exclude='/.latex-build-state/' --exclude='/.latex-memo-result/' --exclude='/.latex-memo-backup/')
+    exclude=(--exclude="/$stem.pdf" --exclude='/*.fmt' --exclude='/*.fdb_latexmk' --exclude='/*.fls' --exclude='/*.synctex*' --exclude='/*.log' --exclude='/*.figlist' --exclude='/*.makefile' --exclude='/.*.build.lock' --exclude='/.*.fmt.sha256' --exclude='/.*.fmt.inputs.json' --exclude='/.*.tikz.sha256' --exclude='/.*.format.*' --exclude='/.latex-preview/' --exclude='/latex-worker-generated.tex' --exclude='/latex-worker-generated.fmt' --exclude='/latex-worker-generated.log' --exclude='/latex-worker-generated.makefile' --exclude='/latex-worker-generated-cache/' --exclude='/.latex-section-workers/' --exclude='/.pdftex-isolated-workers/' --exclude='/.latex-build-state/' --exclude='/.latex-memo-result/' --exclude='/.latex-memo-backup/')
     compare=( "${exclude[@]}" --exclude='/tikz-cache/' --exclude='*.aux' --exclude='*.auxlock' --exclude='*.bbl' --exclude='*.blg' --exclude='*.idx' --exclude='*.ind' --exclude='*.ilg' --exclude='*.toc' --exclude='*.out' --exclude='*.lof' --exclude='*.lot' --exclude='*.lol' --exclude='*.log' --exclude='*.synctex*')
     stage_inputs() {
         if [[ "$invalidate" == 1 ]]; then
@@ -248,6 +257,31 @@ prepare_tikz() (
         # Keep the traditional makefile and the cache snapshot for a safe retry.
         # Other documents use the original path until independently validated.
         built=0
+        if [[ "$isolated_workers" == on ]]; then
+            # This opt-in path never lets concurrent workers write root aux
+            # files. Restore all figure artifacts before any serial fallback.
+            if python3 "$isolated_helper" prepare "$stem" > "$stage/isolated-prepare.log" 2>&1; then
+                if make --no-print-directory -j"$workers" -f .pdftex-isolated-workers/workers.makefile allimages > "$stage/isolated-make.log" 2>&1; then
+                    built=1
+                    echo "TikZ: isolated full-document workers completed"
+                else
+                    echo "TikZ: isolated workers failed; restoring discovery cache for serial retry" >&2
+                    tail -10 "$stage/isolated-make.log" >&2
+                    rsync -a --delete .pdftex-isolated-workers/snapshot/tikz-cache/ tikz-cache/
+                fi
+                rm -rf -- .pdftex-isolated-workers
+            else
+                echo "TikZ: isolated workers unsupported; using serial generation" >&2
+                tail -6 "$stage/isolated-prepare.log" >&2
+            fi
+            if (( ! built )); then
+                if ! make --no-print-directory -j1 -f "$stem.makefile" allimages > "$stage/make.log" 2>&1; then
+                    tail -25 "$stage/make.log" >&2
+                    exit 1
+                fi
+                built=1
+            fi
+        fi
         if (( ! built )) && [[ "${LATEX_WORKER_FMT:-off}" == on ]]; then
             # Avoid generating a format for a cache hit or only one missing figure.
             pending=$(make -n --no-print-directory -f "$stem.makefile" allimages 2>/dev/null | awk '/^pdflatex / {n++} END {print n+0}') || pending=0

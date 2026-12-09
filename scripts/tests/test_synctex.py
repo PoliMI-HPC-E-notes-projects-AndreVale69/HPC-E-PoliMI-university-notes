@@ -47,6 +47,56 @@ class ParsingTests(unittest.TestCase):
                              {"main.tex": f"{directory}/./main.tex", "sections/a.tex": "./sections/a.tex"})
 
 
+class BatchTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path("/tmp").resolve()
+        self.requests = [["view", "-i", "4:0:./main.tex", "-o", "main.pdf"]]
+        self.result = ("BEGIN 0\nSyncTeX result begin\nOutput:main.pdf\n"
+                       "Page:1\nx:10\ny:20\nh:3\nv:4\nW:5\nH:6\n"
+                       "SyncTeX result end\nEND 0\n")
+
+    def test_batch_protocol(self):
+        with patch.object(sync.sp, "run") as run:
+            run.return_value.stdout = self.result
+            self.assertEqual(sync.batch_queries(self.directory, "main.pdf", self.requests,
+                                                sync.FORWARD, "/helper"), [[FORWARD]])
+            self.assertEqual(run.call_args.kwargs["input"], "V\t4\t0\t./main.tex\n")
+
+    def test_reject_incomplete_or_reordered_frames(self):
+        for result in (self.result.replace("END 0", "END 1"),
+                       self.result.replace("BEGIN 0", "BEGIN 1"),
+                       self.result.split("END 0")[0], "", "unexpected output"):
+            with self.subTest(result=result), patch.object(sync.sp, "run") as run:
+                run.return_value.stdout = result
+                with self.assertRaises(ValueError):
+                    sync.batch_queries(self.directory, "main.pdf", self.requests,
+                                       sync.FORWARD, "/helper")
+
+    def test_empty_batch_answer(self):
+        with patch.object(sync.sp, "run") as run:
+            run.return_value.stdout = "SyncTeX Warning: No tag for file\nBEGIN 0\nEND 0\n"
+            self.assertEqual(sync.batch_queries(self.directory, "main.pdf", self.requests,
+                                                sync.FORWARD, "/helper"), [[]])
+
+    def test_reject_protocol_delimiter_in_path(self):
+        requests = [["view", "-i", "4:0:./bad\tfile.tex", "-o", "main.pdf"]]
+        with self.assertRaisesRegex(ValueError, "control character"):
+            sync.batch_queries(self.directory, "main.pdf", requests, sync.FORWARD, "/helper")
+
+    def test_cli_oracle_detects_mismatch(self):
+        with patch.object(sync, "batch_queries", return_value=[[FORWARD]]), \
+                patch.object(sync, "query", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "differs from SyncTeX CLI"):
+                sync.query_many(self.directory, "main.pdf", self.requests, sync.FORWARD,
+                                "/helper", verify=True)
+
+    def test_cli_oracle_accepts_exact_result(self):
+        with patch.object(sync, "batch_queries", return_value=[[FORWARD]]), \
+                patch.object(sync, "query", return_value=[FORWARD]):
+            self.assertEqual(sync.query_many(self.directory, "main.pdf", self.requests,
+                                             sync.FORWARD, "/helper", verify=True), [[FORWARD]])
+
+
 class PairTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

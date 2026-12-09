@@ -930,9 +930,11 @@ exports the original tag/name table to a local sidecar and reserves
 those tags on replay. The current root input uses a fresh tag and
 imported input records are written through the native SyncTeX recorder
 so anchor byte accounting remains consistent. The two environment
-variables `HPC_SYNCTEX_EXPORT` and `HPC_SYNCTEX_IMPORT` are opt-in and
-mutually exclusive. They are intended only for the same trusted,
-disposable workload directory. No production renderer sets them.
+variables `HPC_SYNCTEX_EXPORT` and `HPC_SYNCTEX_IMPORT` are opt-in.
+Use export for a fresh dump, import for ordinary replay, and both
+with distinct files for a chained redump. Imported tags are retained
+before appending newly allocated tags. These variables are intended
+only for the same trusted, disposable workload directory. No production renderer sets them.
 
 Build an isolated variant from an existing completed, trusted FastDump
 build produced by the GCC reference recipe:
@@ -943,7 +945,7 @@ python3 scripts/pdftex-build-synctex-tags.py \
 
 python3 scripts/tests/native-box-synctex-probe.py \
     --experimental-engine "$HOME/latex-synctex-tags/pdftex" \
-    --output "$HOME/latex-tag-probe"
+    --replay unhcopy --output "$HOME/latex-tag-probe"
 ```
 
 The build pins the upstream SyncTeX source hash, recompiles only a
@@ -962,13 +964,40 @@ per query was affected by the extra native box wrapper. The strict
 navigation gate therefore still exits nonzero. These are fixture
 results, not corpus-wide correctness claims.
 
+The original `--replay copy` probe remains available to reproduce
+the outer-wrapper geometry mismatch. Replaying a horizontal box with
+`\unhcopy` instead of `\copy` splices its copied contents into the
+surrounding list, removing the extra wrapper. Four standalone circuit
+snippets extracted from the Quantum Computing notes (scheduling,
+single-qubit circuits, Bernstein–Vazirani, and transversal gates)
+passed all 23 forward queries (7,163 matching result records) and
+125 inverse positions, with identical text and page rasters. The
+fixed-label TikZ control still differed in one forward result out of
+ten; unboxing is not a generally safe transformation of arbitrary TeX.
+
+For the repeated-update regression:
+
+```bash
+python3 scripts/tests/native-box-synctex-chain.py \
+    --engine "$HOME/latex-synctex-tags/pdftex" \
+    --output "$HOME/latex-tag-chain"
+```
+
+The two-circuit fixture passed 28 forward queries and 124 inverse
+positions across an initial dump and three successive redumps, while
+the retained table grew from 124 to 130 tags. Both PDF equivalence
+checks passed in all four states. Missing and malformed imports and
+attempted overwrites of an existing export were rejected by the
+experimental engine.
+
 The sidecar is not yet transactionally bound to its format, paths are
-not relocatable, and chained redump import/export is not supported.
-Do not enable this patch in the editor or use untrusted sidecar files.
-Further work must preserve box geometry, handle repeated input paths
-and redump chains, and validate both navigation directions on independent
-full-document workloads. The ordinary preamble cache does not require
-this experiment.
+not relocatable, and the tag history grows with every redump. Do not
+enable this patch in the editor or use untrusted sidecar files. The
+probes validate figure source queries in controlled fixtures, not
+navigation for arbitrary surrounding document text. Further work must
+bind the complete tag history to the validated generation and verify
+both navigation directions on independent full-document workloads.
+The ordinary preamble cache does not require this experiment.
 
 ## Development and validation
 

@@ -641,6 +641,37 @@ under the same local TeX installation and without other timed workloads.
 This recipe is experimental; it is not evidence that PGO improves runtime
 or preserves all outputs until the independent validation completes.
 
+## Scaling native box redumps
+
+The controlled `pdftex-box-benchmark.py` experiment extends the two-box
+native format regression to up to 128 explicit TikZ/Quantikz boxes. It
+generates stable letter-only TeX control sequence names, performs a
+sequence of single or batched edits, and compares ordinary rendering,
+complete format regeneration and chained incremental redumps.
+
+```bash
+python3 scripts/pdftex-box-benchmark.py \
+    --output "$HOME/latex-box-chain" --boxes 32 --edits 1 4 16 32 \
+    --fastdump "$HOME/latex-fastdump/bin/pdftex"
+```
+
+Every step compares extracted text and all page rasters at 120 DPI.
+For each incremental update, the optional FastDump engine must produce
+the same decompressed format SHA-256 as stock INITEX. Unchanged boxes
+are not recreated during a redump; subsequent updates start from the
+previous successfully validated format. The report retains individual
+dump/replay times, total times, format sizes, and engine/tool fingerprints.
+Use a new local output directory for each run.
+
+The initial X58 diagnostic on 32 synthetic diagrams measured 0.958 s for
+a single-box incremental update plus replay, versus 1.947 s for ordinary
+rendering. Editing all 32 boxes reversed the result (2.673 s incremental
+versus 1.932 s ordinary). These are individual diagnostic observations
+while another benchmark was active, not calibrated policy thresholds.
+The incremental path is not a generally safe transformation of arbitrary
+TeX input. Eligibility, dependency tracking, context changes and SyncTeX
+equivalence must be independently established before production use.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

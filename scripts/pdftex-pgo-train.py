@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """Train a trusted instrumented pdfTeX using independent local workloads."""
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import subprocess as sp
 import sys
-import time
 
 SCRIPTS = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("profile", SCRIPTS / "pdftex-profile.py")

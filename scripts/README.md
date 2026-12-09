@@ -918,6 +918,58 @@ pass. The existing preamble cache and separate isolated externalization
 experiments are unaffected by this native-box probe. No course source
 is transformed by the inventory or the probe.
 
+## Experimental SyncTeX tag preservation
+
+Native box nodes can retain SyncTeX tag/line fields across INITEX
+serialization, but the upstream input-tag counter and name table are
+process-local. A subsequent process assigns a new tag namespace, so
+cached nodes may refer to nonexistent or unrelated input names.
+
+The research patch in `patches/pdftex-synctex-tags-experimental.patch`
+exports the original tag/name table to a local sidecar and reserves
+those tags on replay. The current root input uses a fresh tag and
+imported input records are written through the native SyncTeX recorder
+so anchor byte accounting remains consistent. The two environment
+variables `HPC_SYNCTEX_EXPORT` and `HPC_SYNCTEX_IMPORT` are opt-in and
+mutually exclusive. They are intended only for the same trusted,
+disposable workload directory. No production renderer sets them.
+
+Build an isolated variant from an existing completed, trusted FastDump
+build produced by the GCC reference recipe:
+
+```bash
+python3 scripts/pdftex-build-synctex-tags.py \
+    --reference "$HOME/latex-fastdump" --output "$HOME/latex-synctex-tags"
+
+python3 scripts/tests/native-box-synctex-probe.py \
+    --experimental-engine "$HOME/latex-synctex-tags/pdftex" \
+    --output "$HOME/latex-tag-probe"
+```
+
+The build pins the upstream SyncTeX source hash, recompiles only a
+copied translation unit using the reference compiler recipe and links
+a separate executable without replacing reference artifacts. It trusts
+the reference build log and is not a generic TeX Live build system.
+The probe supplies the selected TeX installation's configuration and
+disables automatic format generation for the alternate engine.
+
+The X58 circuit fixture produced identical text and page rasters.
+Without tag preservation, none of the 423 forward result records or
+17 inverse queries matched. The experimental variant restored all 17
+inverse queries and 420 of 423 forward records. All three complete
+forward-query result multisets still differed: one outer bounding box
+per query was affected by the extra native box wrapper. The strict
+navigation gate therefore still exits nonzero. These are fixture
+results, not corpus-wide correctness claims.
+
+The sidecar is not yet transactionally bound to its format, paths are
+not relocatable, and chained redump import/export is not supported.
+Do not enable this patch in the editor or use untrusted sidecar files.
+Further work must preserve box geometry, handle repeated input paths
+and redump chains, and validate both navigation directions on independent
+full-document workloads. The ordinary preamble cache does not require
+this experiment.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

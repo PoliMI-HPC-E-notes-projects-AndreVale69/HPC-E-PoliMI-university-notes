@@ -461,7 +461,7 @@ or normal editor navigation. No machine-specific binaries are distributed.
 
 Use the standalone `pdftex-profile.py` diagnostic with a trusted, isolated
 source/auxiliary snapshot and matching pdfTeX engine versions. It requires
-Linux `perf` with user-space hardware counters available to the invoking
+Linux `perf` and GNU `timeout`, with user-space hardware counters available to the invoking
 user; no privileged profiling is needed. It does not change kernel settings.
 
 For example, reuse a completed FastDump validation's fragmented fixture
@@ -482,7 +482,8 @@ branches/branch misses and cache references/cache misses in separate
 two-event runs. Unavailable, duplicate or less than 95% scheduled events
 fail the campaign rather than silently yielding misleading ratios. Each
 invocation starts from an independent, content-fingerprinted copy of the
-seed; timing excludes the copy. A fixed source date and the installed TeX
+seed; timing excludes the copy. GNU timeout enforces deadlines without
+polling quantization in the measured subprocess wait. A fixed source date and the installed TeX
 package tree are shared by all engines. Use `--cpu N` to restrict the
 workload to an available logical CPU if appropriate. This does not isolate
 its SMT sibling or reserve the CPU.

@@ -147,6 +147,7 @@ is not guaranteed.
 | LATEX_DISCOVERY | stock (default), fmt, or sections (experimental). |
 | LATEX_WORKER_FMT=on | Opt into a specialized worker format. |
 | LATEX_SECTION_WORKERS=on | Opt into isolated section workers with the specialized worker format. |
+| LATEX_ISOLATED_WORKERS=on | Experimental private full-document TikZ workers with stock discovery; serial recovery on failure. |
 | LATEX_FIGURE_PREFLIGHT=on | Opt into preflight scheduling of multiple edited/missing figures. |
 
 Generated formats, figure caches, logs, auxiliary files and preview outputs are
@@ -563,6 +564,33 @@ require fallback to the ordinary path. The whole stage must be discarded
 if any worker fails. The adapter does not publish to the original document
 directory. Retain its logs for diagnosis and compare every generated figure
 and the converged document against a stock build before enabling the mode.
+
+### Opt-in renderer integration
+
+The cached renderer can now use the same isolation mechanism directly:
+
+```bash
+LATEX_PREAMBLE=auto LATEX_ISOLATED_WORKERS=on LATEX_JOBS=6 \
+    scripts/latex-build.sh parallel artificial-neural-networks-and-deep-learning/notes/artificial-neural-networks-and-deep-learning.tex
+```
+
+This flag is off by default and only affects the cached renderer's staged
+named-figure generation. It requires stock discovery and cannot be combined
+with the specialized worker format or section workers. Explicit tuning
+bypasses the unchanged-build shortcut. Unsupported stages fall back to
+serial stock generation; on a failed isolated worker, the entire figure
+cache is restored to the discovery snapshot before serial recovery.
+No private auxiliary files are copied to the source directory. The helper
+is included in the benchmark/adaptive tool fingerprints. Existing adaptive
+reports must be recalibrated after this change.
+
+The standalone AN2DL validation compared all 46 figure PDFs and all 604
+pages against an ordinary build, with identical rasters, extracted text and
+main document checkpoints. Worker-local auxiliary files intentionally differ
+or are absent. The integration smoke test also exercises a forced partial
+worker failure and verifies identical output after serial recovery. The mode
+remains experimental pending full end-to-end timings and cross-document
+validation.
 
 ## Experimental GCC LTO builds
 

@@ -746,6 +746,58 @@ rasters; changing the font size or TikZ style changes rasters even when
 extracted text is identical. These expected counterexamples demonstrate
 why unchanged figure text alone cannot establish safe native box reuse.
 
+## Native box recorder audits
+
+Use `pdftex-box-recorder.py` to audit actual pdfTeX file reads against
+an explicit native-box dependency manifest. Generate recorder traces
+with `-recorder` during both the initial INITEX dump and every redump.
+The audit works on trusted disposable stages and requires the recorded
+working directory to match the supplied root.
+
+```bash
+python3 scripts/pdftex-box-recorder.py --root /path/to/stage \
+    --manifest /path/to/manifest.json --trace /path/to/stage/base.fls \
+    --phase dump --generated loader.ltx \
+    --external-root /path/to/texlive/2026 --output /path/to/dump-audit.json
+
+python3 scripts/pdftex-box-recorder.py --root /path/to/stage \
+    --manifest /path/to/manifest.json --trace /path/to/stage/update.fls \
+    --phase update --box diagramA --generated base.fmt \
+    --generated update.tex --external-root /path/to/texlive/2026 \
+    --prior /path/to/dump-audit.json --output /path/to/update-audit.json
+```
+
+Generated input names must match the actual trace and be separate from
+all declared source dependencies. The example assumes that the loader
+and update program are generated artifacts and that every source
+dependency read by these programs is declared separately. A generated
+program embedding source text still needs its own provenance validation.
+Only explicitly selected external installation roots are accepted.
+The audit hashes observed inputs, including package and font contents,
+rather than relying on modification times. Unknown reads, missing files,
+symlinks, overlapping reads/writes and outputs outside the stage are
+rejected. For an update, the audit uses the union of the selected boxes'
+declared inputs and shared inputs. It does not infer a per-box attribution
+from a multi-box trace.
+
+Initial dump observations must not be discarded during redumps. The
+format already contains previously loaded definitions, so the recorder
+does not list those files again. The update audit verifies and retains
+the previously observed external input fingerprints and adds new
+observations. The X58 probe retained 128 distinct external inputs
+across a native box redump that also read a local TeX resource. Removing
+the resource from the declaration caused a real audit rejection.
+
+Recorder observations are a lower bound, not a proof of dependency
+completeness. The recorder cannot certify macro/context independence,
+observe arbitrary shell-escape child reads, attribute each read to a
+specific box, or guarantee that a file was unchanged throughout TeX
+execution. Use immutable input snapshots and independently validated
+context fingerprints. Prior reports are trusted local data and must
+eventually be bound to the exact validated format and manifest in a
+transactional cache entry. The current audit alone must not authorize
+format reuse or replace the ordinary renderer.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

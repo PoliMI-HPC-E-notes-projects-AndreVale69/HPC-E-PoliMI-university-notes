@@ -30,8 +30,8 @@ def input_tags(directory, stem):
     tags = {}
     with stream:
         for line in stream:
-            if line.startswith("Content:"):
-                break
+            # TeX emits additional Input records as included files are
+            # opened, including after the Content marker.
             if line.startswith("Input:"):
                 _, _, name = line.rstrip("\r\n").split(":", 2)
                 relative = relative_input(name, directory)

@@ -41,8 +41,10 @@ class ParsingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp).resolve()
             with gzip.open(directory / "main.synctex.gz", "wt") as stream:
-                stream.write(f"Input:1:{directory}/./main.tex\nInput:2:/external/other.tex\nContent:\n")
-            self.assertEqual(sync.input_tags(directory, "main"), {"main.tex": f"{directory}/./main.tex"})
+                stream.write(f"Input:1:{directory}/./main.tex\nInput:2:/external/other.tex\n"
+                             "Content:\n{1\nInput:3:./sections/a.tex\n}1\n")
+            self.assertEqual(sync.input_tags(directory, "main"),
+                             {"main.tex": f"{directory}/./main.tex", "sections/a.tex": "./sections/a.tex"})
 
 
 class PairTests(unittest.TestCase):

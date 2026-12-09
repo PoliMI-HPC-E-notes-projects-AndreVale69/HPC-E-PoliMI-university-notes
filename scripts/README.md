@@ -457,6 +457,46 @@ queries do not prove parity for arbitrary source files or query sequences.
 The native helper is not required for compilation, adaptive calibration,
 or normal editor navigation. No machine-specific binaries are distributed.
 
+## Linux hardware-counter profiling
+
+Use the standalone `pdftex-profile.py` diagnostic with a trusted, isolated
+source/auxiliary snapshot and matching pdfTeX engine versions. It requires
+Linux `perf` with user-space hardware counters available to the invoking
+user; no privileged profiling is needed. It does not change kernel settings.
+
+For example, reuse a completed FastDump validation's fragmented fixture
+in a new seed directory containing only `fragmented.tex`:
+
+```bash
+python3 scripts/pdftex-profile.py \
+    --seed "$HOME/latex-profile-seed" \
+    --output "$HOME/latex-profile-dump" \
+    --engine "stock=$(command -v pdftex)" \
+    --engine "fastdump=$HOME/latex-fastdump/bin/pdftex" \
+    --runs 3 -- -ini -halt-on-error -interaction=nonstopmode \
+    -jobname=fragmented '&pdflatex' fragmented.tex
+```
+
+The harness alternates engine order and measures cycles/instructions,
+branches/branch misses and cache references/cache misses in separate
+two-event runs. Unavailable, duplicate or less than 95% scheduled events
+fail the campaign rather than silently yielding misleading ratios. Each
+invocation starts from an independent, content-fingerprinted copy of the
+seed; timing excludes the copy. A fixed source date and the installed TeX
+package tree are shared by all engines. Use `--cpu N` to restrict the
+workload to an available logical CPU if appropriate. This does not isolate
+its SMT sibling or reserve the CPU.
+
+The report includes raw counters, elapsed times, engine and seed hashes,
+median ratios, raw `perf.data` samples and text hotspot reports. Symbolized
+source-built executables provide much more informative hotspots than
+stripped distribution binaries. The harness is diagnostic, not an
+equivalence test or adaptive calibration. Compare format bytes and rendered
+output independently before accepting a code change; use matching source,
+compiler flags and libraries to isolate the effect of a patch. Run final
+measurements without unrelated workloads. Only use trusted engines and
+documents, especially when passing shell-escape arguments.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

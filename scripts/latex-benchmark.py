@@ -152,10 +152,10 @@ def recommend(row):
             "warm_builds_to_break_even": math.ceil(cold_cost / gain)}
 
 
-def run_build(directory, document, mode, label, output, env, timeout):
+def run_build(directory, document, mode, label, output, env, timeout, *, force=True):
     log = output / f"{label}-{mode}.log"
     build_env = {**env, "LATEX_PREAMBLE": "off" if mode == "stock" else "auto",
-                 "LATEX_FORCE": "1"}
+                 "LATEX_FORCE": "1" if force else "0"}
     start = time.monotonic()
     with log.open("wb") as stream:
         # A timed-out latexmk can leave TeX, make and shell-escape children.

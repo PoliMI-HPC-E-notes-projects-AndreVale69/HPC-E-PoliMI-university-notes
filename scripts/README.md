@@ -415,6 +415,48 @@ Run this after the benchmark, not concurrently with timed measurements.
 The standalone validator does not change the renderer or adaptive policy.
 Keep its reports outside the repository.
 
+### Optional native SyncTeX batching
+
+The default validator launches the installed `synctex` CLI for each query.
+For large maps, parsing the same file repeatedly can dominate validation time.
+An experimental native helper uses one upstream SyncTeX scanner per batch
+(one forward and one reverse batch per renderer), without changing the TeX
+installation or the editor integration.
+
+Build the helper using headers and static libraries from a trusted TeX Live
+source build matching the installed CLI. For example, after building the
+2026 FastDump source tree with the instructions above:
+
+```bash
+src=/path/to/texlive-20260301-source/texk/web2c/synctexdir
+build=/path/to/fastdump-output/build
+mkdir -p "$HOME/.local/opt/synctex-batch/bin"
+cc -std=c11 -O2 -Wall -Wextra -Werror -I"$src" \
+    scripts/synctex-batch.c \
+    "$build/texk/web2c/libsynctex.a" "$build/libs/zlib/libz.a" \
+    -lm -o "$HOME/.local/opt/synctex-batch/bin/synctex-batch"
+```
+
+Validate the helper against the installed CLI on the intended document set
+before relying on its results:
+
+```bash
+python3 scripts/synctex-check.py \
+    --benchmark "$HOME/latex-benchmark-for" \
+    --batch-helper "$HOME/.local/opt/synctex-batch/bin/synctex-batch" \
+    --verify-batch --output "$HOME/latex-synctex-verified.json"
+```
+
+The verification mode compares each batch result against a fresh official
+CLI invocation, including the official client's reverse-query input-name
+behavior. Any discrepancy or malformed batch fails validation. After
+verification, omit `--verify-batch` to measure the batch path alone; the
+report records the selected backend and whether the oracle was used.
+This is opt-in research tooling: a matching build and passing sampled
+queries do not prove parity for arbitrary source files or query sequences.
+The native helper is not required for compilation, adaptive calibration,
+or normal editor navigation. No machine-specific binaries are distributed.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

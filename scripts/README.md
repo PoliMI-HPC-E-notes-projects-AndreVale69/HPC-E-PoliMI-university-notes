@@ -498,6 +498,42 @@ compiler flags and libraries to isolate the effect of a patch. Run final
 measurements without unrelated workloads. Only use trusted engines and
 documents, especially when passing shell-escape arguments.
 
+## Format codec replay experiments
+
+The standalone `pdftex-format-codec.py` benchmark investigates the trade-off
+between format file size and warm format loading. It losslessly re-encodes
+an existing gzip-compressed pdfTeX format at different compression levels
+and compares replay using the same installed engine. It does not patch
+pdfTeX or change an installed or cached format.
+
+```bash
+python3 scripts/pdftex-format-codec.py \
+    --seed "$HOME/latex-codec-seed" \
+    --format "$HOME/latex-format-original.fmt" \
+    --document replay.tex \
+    --output "$HOME/latex-codec-results" \
+    --levels 0 1 3 6 --runs 5
+```
+
+The seed must contain a trusted replay source compatible with the supplied
+format, together with all of its local dependencies. For a real preamble
+format, use an isolated copy of the corresponding document with a small
+body; do not edit the source used by an active benchmark. Use a new output
+directory outside the seed and repository. The command needs pdfTeX,
+Poppler and GNU timeout.
+
+Each variant must decompress to the original format's SHA-256 digest.
+Every timed replay uses an independent, content-fingerprinted seed copy and
+the same job name and source date. The tool compares extracted text and
+120 DPI rasters with the original format's replay and records encoded sizes,
+offline encoding cost and median replay time. Encoding and seed copying
+are outside the replay timing. Level zero is still a valid gzip container,
+but stores uncompressed data and can require substantially more space.
+This is a format-loading experiment, not evidence that native dump
+generation or whole-document compilation is accelerated. Compare native
+writer variants and full-document output independently before selecting a
+production format policy. Keep all generated formats and reports local.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

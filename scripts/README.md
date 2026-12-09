@@ -586,6 +586,61 @@ LTO build time and build-directory storage are not runtime speedups.
 PGO is a separate experiment that needs a representative training workload
 and an independent holdout workload.
 
+## Experimental GCC PGO builds
+
+The core-only PGO experiment starts from the same isolated FastDump
+reference recipe and recompiles the generated `pdftex0.c` and
+`pdftexini.c` translation units. All other objects and linked libraries
+remain unchanged. This isolates PGO from LTO, architecture-specific flags
+and library changes. GCC generates profiles using a training manifest,
+then recompiles the same object paths with profile feedback.
+
+Create a local training manifest (paths must be absolute):
+
+```json
+{
+  "workloads": [
+    {
+      "name": "format-dump",
+      "seed": "/path/to/fragmented-seed",
+      "args": ["-ini", "-halt-on-error", "-interaction=nonstopmode",
+               "-jobname=fragmented", "&pdflatex", "fragmented.tex"],
+      "repeat": 2
+    },
+    {
+      "name": "document-replay",
+      "seed": "/path/to/trusted-document-snapshot",
+      "args": ["-fmt=pdflatex", "-halt-on-error",
+               "-interaction=nonstopmode", "main.tex"],
+      "repeat": 2
+    }
+  ]
+}
+```
+
+```bash
+LATEX_PGO_JOBS=3 bash scripts/pdftex-build-pgo.sh \
+    /path/to/texlive-20260301-source "$HOME/latex-fastdump-pgo" \
+    /path/to/training.json
+```
+
+The driver uses a fresh fingerprinted seed copy for each invocation, with
+fixed source date and the installed TeX package tree. It retains logs,
+manifest hashes, GCC profile checksums, and both reference and instrumented
+binaries. Both generated core units must have profile data; missing or
+incompatible profiles are fatal compiler diagnostics. The final binary
+must not retain gcov instrumentation. Use trusted engines, inputs and
+arguments only, particularly for shell-escape workloads.
+
+The experiment needs a representative mix of INITEX and ordinary/cached
+rendering. Do not select training examples using holdout performance.
+Use independent format fixtures and real documents excluded from the
+training manifest for format, raster, text, checkpoint and navigation
+validation. Compare the optimized binary against the reference binary
+under the same local TeX installation and without other timed workloads.
+This recipe is experimental; it is not evidence that PGO improves runtime
+or preserves all outputs until the independent validation completes.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

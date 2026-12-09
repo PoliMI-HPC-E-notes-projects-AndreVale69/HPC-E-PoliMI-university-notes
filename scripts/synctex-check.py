@@ -93,7 +93,59 @@ def query(directory, args, fields):
     return parse_results(proc.stdout, fields, directory)
 
 
-def compare_pair(pair, document, line_limit=12, point_limit=500):
+def batch_queries(directory, pdf, requests, fields, helper):
+    """Run one native scanner per batch, preserving the CLI result schema."""
+    commands = []
+    for args in requests:
+        if fields == FORWARD:
+            line, column, name = args[2].split(":", 2)
+            values = ("V", line, column, name)
+        else:
+            page, x, y, _ = args[2].split(":", 3)
+            values = ("E", page, x, y)
+        if any(any(c in value for c in "\t\r\n\0") for value in values):
+            raise ValueError("Unsupported control character in batch query")
+        commands.append("\t".join(values))
+    if not commands:
+        return []
+    proc = sp.run([str(helper), pdf], cwd=directory, text=True,
+                  encoding="utf-8", errors="surrogateescape",
+                  input="\n".join(commands) + "\n", capture_output=True,
+                  check=True, timeout=max(30, len(commands) * 2))
+    results, block = [], None
+    for line in proc.stdout.splitlines():
+        if line.startswith("BEGIN "):
+            if block is not None or line != f"BEGIN {len(results)}":
+                raise ValueError("Invalid SyncTeX batch start")
+            block = []
+        elif line.startswith("END "):
+            if block is None or line != f"END {len(results)}":
+                raise ValueError("Invalid SyncTeX batch end")
+            results.append(parse_results("\n".join(block), fields, directory))
+            block = None
+        elif block is not None:
+            block.append(line)
+        elif line and not line.startswith("SyncTeX Warning:"):
+            raise ValueError("Unexpected SyncTeX batch output")
+    if block is not None or len(results) != len(requests):
+        raise ValueError("Incomplete SyncTeX batch")
+    return results
+
+
+def query_many(directory, pdf, requests, fields, helper=None, verify=False):
+    if helper is None:
+        return [query(directory, args, fields) for args in requests]
+    results = batch_queries(directory, pdf, requests, fields, helper)
+    if verify:
+        for i, (args, actual) in enumerate(zip(requests, results)):
+            expected = query(directory, args, fields)
+            if actual != expected:
+                raise ValueError(f"Native batch differs from SyncTeX CLI at query {i}: {args}")
+    return results
+
+
+def compare_pair(pair, document, line_limit=12, point_limit=500,
+                 helper=None, verify=False):
     dirs = {mode: (pair / mode).resolve() for mode in ("stock", "cached")}
     pdf = Path(document).with_suffix(".pdf").name
     stem = Path(document).stem
@@ -117,6 +169,8 @@ def compare_pair(pair, document, line_limit=12, point_limit=500):
             counts["mismatch"] += 1
             mismatches.append({"kind": kind, "query": key, "stock": a, "cached": b})
 
+    forward_keys = []
+    forward_requests = {mode: {} for mode in dirs}
     for name in files:
         paths = {mode: directory / name for mode, directory in dirs.items()}
         if not all(path.is_file() for path in paths.values()):
@@ -130,19 +184,29 @@ def compare_pair(pair, document, line_limit=12, point_limit=500):
         lines = sample(candidates, line_limit)
         coverage.append({"source": name, "eligible_lines": len(candidates), "sampled_lines": len(lines)})
         for line in lines:
-            results = {}
-            for mode, directory in dirs.items():
+            key = (name, line)
+            forward_keys.append(key)
+            for mode in dirs:
                 tag = tags[mode].get(name)
-                results[mode] = query(directory, ["view", "-i", f"{line}:0:{tag}", "-o", pdf], FORWARD) if tag else []
-            a, b = results["stock"], results["cached"]
-            record("forward", [name, line], a, b, forward)
-            points.update(result[:3] for result in a + b)
+                if tag:
+                    forward_requests[mode][key] = ["view", "-i", f"{line}:0:{tag}", "-o", pdf]
+
+    forward_results = {}
+    for mode, directory in dirs.items():
+        requests = forward_requests[mode]
+        answers = query_many(directory, pdf, list(requests.values()), FORWARD, helper, verify)
+        forward_results[mode] = dict(zip(requests, answers))
+    for key in forward_keys:
+        a, b = (forward_results[mode].get(key, []) for mode in dirs)
+        record("forward", list(key), a, b, forward)
+        points.update(result[:3] for result in a + b)
 
     selected = sample(sorted(points), point_limit)
-    for point in selected:
-        results = {mode: query(directory, ["edit", "-o", ":".join((*point, pdf))], REVERSE)
-                   for mode, directory in dirs.items()}
-        record("reverse", point, results["stock"], results["cached"], reverse)
+    requests = [["edit", "-o", ":".join((*point, pdf))] for point in selected]
+    results = {mode: query_many(directory, pdf, requests, REVERSE, helper, verify)
+               for mode, directory in dirs.items()}
+    for point, a, b in zip(selected, results["stock"], results["cached"]):
+        record("reverse", point, a, b, reverse)
 
     # Empty queries never count as successful mappings. A document without
     # at least one successful query in each direction cannot establish parity.
@@ -161,12 +225,18 @@ def main():
     parser.add_argument("--document", help="Main source name for --pair")
     parser.add_argument("--lines-per-file", type=int, default=12, help="0 for all eligible lines")
     parser.add_argument("--reverse-points", type=int, default=500, help="0 for all candidate points")
+    parser.add_argument("--batch-helper", type=Path, help="Trusted optional native SyncTeX batch helper")
+    parser.add_argument("--verify-batch", action="store_true", help="Compare every native query with the installed CLI")
     parser.add_argument("--output", type=Path, required=True, help="New JSON report path")
     args = parser.parse_args()
     if min(args.lines_per_file, args.reverse_points) < 0:
         parser.error("Sampling limits cannot be negative")
     if bool(args.pair) != bool(args.document):
         parser.error("--document is required only with --pair")
+    if args.verify_batch and not args.batch_helper:
+        parser.error("--verify-batch requires --batch-helper")
+    if args.batch_helper:
+        args.batch_helper = args.batch_helper.resolve()
     if args.output.exists():
         parser.error("--output must not already exist")
     if args.pair:
@@ -182,7 +252,8 @@ def main():
         try:
             if not eligible:
                 raise ValueError("Incomplete benchmark or cached renderer fell back to stock")
-            result = compare_pair(pair, document, args.lines_per_file, args.reverse_points)
+            result = compare_pair(pair, document, args.lines_per_file, args.reverse_points,
+                                  args.batch_helper, args.verify_batch)
         except (OSError, ValueError, sp.SubprocessError) as error:
             result = {"document": document, "passed": False, "error": str(error)}
         reports.append(result)
@@ -191,7 +262,9 @@ def main():
               f"{result.get('error', '')}", flush=True)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump({"version": 1, "lines_per_file": args.lines_per_file,
-                   "reverse_points": args.reverse_points, "documents": reports}, stream, indent=2)
+                   "reverse_points": args.reverse_points,
+                   "query_backend": "native-batch" if args.batch_helper else "cli",
+                   "verified_against_cli": bool(args.verify_batch), "documents": reports}, stream, indent=2)
         stream.write("\n")
     return int(not reports or not all(row["passed"] for row in reports))
 

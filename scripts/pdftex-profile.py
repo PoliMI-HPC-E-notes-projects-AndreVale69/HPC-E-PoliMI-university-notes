@@ -50,11 +50,14 @@ def ratio(counters, numerator, denominator):
 def run(cmd, cwd, env, log, timeout):
     start = time.monotonic()
     with log.open("wb") as stream:
-        process = sp.Popen(cmd, cwd=cwd, env=env, stdout=stream, stderr=sp.STDOUT,
+        # GNU timeout enforces the deadline without Python's timed-wait
+        # polling interval biasing short wall-clock measurements.
+        process = sp.Popen(["timeout", "--kill-after=2s", f"{timeout}s", *cmd],
+                           cwd=cwd, env=env, stdout=stream, stderr=sp.STDOUT,
                            start_new_session=True)
         try:
-            rc = process.wait(timeout=timeout)
-        except (sp.TimeoutExpired, KeyboardInterrupt):
+            rc = process.wait()
+        except KeyboardInterrupt:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
                 process.wait(timeout=2)
@@ -119,8 +122,8 @@ def main():
         parser.error("Engine names must be unique")
     if args.cpu is not None and args.cpu not in os.sched_getaffinity(0):
         parser.error("Requested CPU not available")
-    if not shutil.which("perf") or (args.cpu is not None and not shutil.which("taskset")):
-        parser.error("Linux perf and optionally taskset are required")
+    if not all(shutil.which(cmd) for cmd in ("perf", "timeout")) or (args.cpu is not None and not shutil.which("taskset")):
+        parser.error("Linux perf, GNU timeout and optionally taskset are required")
     env = dict(os.environ, LC_ALL="C", TZ="UTC", SOURCE_DATE_EPOCH="1767225600", FORCE_SOURCE_DATE="1")
     if env.get("LATEX_TEXLIVE_BIN"):
         env["PATH"] = env["LATEX_TEXLIVE_BIN"] + os.pathsep + env["PATH"]

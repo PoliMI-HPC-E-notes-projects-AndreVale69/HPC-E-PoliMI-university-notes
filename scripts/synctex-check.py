@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Compare sampled forward and inverse SyncTeX queries in benchmark copies."""
+import argparse
+import gzip
+import json
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+from collections import Counter
+
+FORWARD = ("Page", "x", "y", "h", "v", "W", "H")
+REVERSE = ("Input", "Line", "Column")
+
+
+def relative_input(name, directory):
+    path = (directory / name).resolve()
+    return str(path.relative_to(directory)) if path.is_relative_to(directory) else str(path)
+
+
+def input_tags(directory, stem):
+    plain = directory / (stem + ".synctex")
+    packed = directory / (stem + ".synctex.gz")
+    if plain.is_file():
+        stream = plain.open(encoding="utf-8", errors="surrogateescape")
+    elif packed.is_file():
+        stream = gzip.open(packed, "rt", encoding="utf-8", errors="surrogateescape")
+    else:
+        raise ValueError(f"Missing SyncTeX output: {directory / stem}")
+    tags = {}
+    with stream:
+        for line in stream:
+            if line.startswith("Content:"):
+                break
+            if line.startswith("Input:"):
+                _, _, name = line.rstrip("\r\n").split(":", 2)
+                relative = relative_input(name, directory)
+                if not Path(relative).is_absolute() and relative.endswith(".tex"):
+                    tags.setdefault(relative, name)
+    return tags
+
+
+def sample(items, limit):
+    """Deterministic evenly spaced sample; zero means exhaustive."""
+    if not limit or len(items) <= limit:
+        return items
+    if limit == 1:
+        return items[len(items) // 2:len(items) // 2 + 1]
+    return [items[i * (len(items) - 1) // (limit - 1)] for i in range(limit)]
+
+
+def source_lines(path, main):
+    started = not main
+    lines = []
+    for number, line in enumerate(path.read_text(encoding="utf-8", errors="surrogateescape").splitlines(), 1):
+        content = line.strip()
+        if not content or content.startswith("%"):
+            continue
+        if main and not started:
+            if re.search(r"\\begin\s*\{document\}", content):
+                started = True
+            continue
+        if main and re.search(r"\\end\s*\{document\}", content):
+            break
+        lines.append(number)
+    return lines
+
+
+def parse_results(output, fields, directory):
+    if "SyncTeX result begin" not in output:
+        if "SyncTeX result end" in output or "Output:" in output:
+            raise ValueError("Malformed SyncTeX result")
+        return []
+    if "SyncTeX result end" not in output:
+        raise ValueError("Truncated SyncTeX result")
+    results = []
+    for block in output.split("Output:")[1:]:
+        data = dict(line.split(":", 1) for line in block.splitlines() if ":" in line)
+        if not all(key in data for key in fields):
+            raise ValueError("Incomplete SyncTeX result fields")
+        if "Input" in fields:
+            data["Input"] = relative_input(data["Input"], directory)
+        results.append(tuple(data[key] for key in fields))
+    if not results:
+        raise ValueError("Empty SyncTeX result block")
+    return sorted(results)
+
+
+def query(directory, args, fields):
+    proc = sp.run(["synctex", *args], cwd=directory, text=True,
+                  encoding="utf-8", errors="surrogateescape", capture_output=True,
+                  check=True, timeout=30)
+    return parse_results(proc.stdout, fields, directory)
+
+
+def compare_pair(pair, document, line_limit=12, point_limit=500):
+    dirs = {mode: (pair / mode).resolve() for mode in ("stock", "cached")}
+    pdf = Path(document).with_suffix(".pdf").name
+    stem = Path(document).stem
+    main = Path(document).name
+    for directory in dirs.values():
+        if not (directory / pdf).is_file():
+            raise ValueError(f"Missing PDF: {directory / pdf}")
+    tags = {mode: input_tags(directory, stem) for mode, directory in dirs.items()}
+    files = sorted(set(tags["stock"]) | set(tags["cached"]) | {main})
+    forward, reverse = Counter(), Counter()
+    mismatches, excluded, coverage = [], [], []
+    points = set()
+
+    def record(kind, key, a, b, counts):
+        counts["queries"] += 1
+        if not a and not b:
+            counts["both_empty"] += 1
+        elif a == b:
+            counts["exact"] += 1
+        else:
+            counts["mismatch"] += 1
+            mismatches.append({"kind": kind, "query": key, "stock": a, "cached": b})
+
+    for name in files:
+        paths = {mode: directory / name for mode, directory in dirs.items()}
+        if not all(path.is_file() for path in paths.values()):
+            if name == main:
+                raise ValueError(f"Missing main source: {name}")
+            excluded.append(name)
+            continue
+        if paths["stock"].read_bytes() != paths["cached"].read_bytes():
+            raise ValueError(f"Different source inputs: {name}")
+        candidates = source_lines(paths["stock"], name == main)
+        lines = sample(candidates, line_limit)
+        coverage.append({"source": name, "eligible_lines": len(candidates), "sampled_lines": len(lines)})
+        for line in lines:
+            results = {}
+            for mode, directory in dirs.items():
+                tag = tags[mode].get(name)
+                results[mode] = query(directory, ["view", "-i", f"{line}:0:{tag}", "-o", pdf], FORWARD) if tag else []
+            a, b = results["stock"], results["cached"]
+            record("forward", [name, line], a, b, forward)
+            points.update(result[:3] for result in a + b)
+
+    selected = sample(sorted(points), point_limit)
+    for point in selected:
+        results = {mode: query(directory, ["edit", "-o", ":".join((*point, pdf))], REVERSE)
+                   for mode, directory in dirs.items()}
+        record("reverse", point, results["stock"], results["cached"], reverse)
+
+    # Empty queries never count as successful mappings. A document without
+    # at least one successful query in each direction cannot establish parity.
+    passed = all(counts["exact"] and not counts["mismatch"] for counts in (forward, reverse))
+    return {"document": document, "passed": bool(passed), "forward": dict(forward),
+            "reverse": dict(reverse), "candidate_reverse_points": len(points),
+            "coverage": coverage, "excluded_unpaired_inputs": excluded,
+            "mismatches": mismatches}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--pair", type=Path, help="Directory containing stock/ and cached/")
+    source.add_argument("--benchmark", type=Path, help="Completed latex-benchmark.py output directory")
+    parser.add_argument("--document", help="Main source name for --pair")
+    parser.add_argument("--lines-per-file", type=int, default=12, help="0 for all eligible lines")
+    parser.add_argument("--reverse-points", type=int, default=500, help="0 for all candidate points")
+    parser.add_argument("--output", type=Path, required=True, help="New JSON report path")
+    args = parser.parse_args()
+    if min(args.lines_per_file, args.reverse_points) < 0:
+        parser.error("Sampling limits cannot be negative")
+    if bool(args.pair) != bool(args.document):
+        parser.error("--document is required only with --pair")
+    if args.output.exists():
+        parser.error("--output must not already exist")
+    if args.pair:
+        pairs = [(args.pair, args.document, True)]
+    else:
+        rows = json.loads((args.benchmark / "report.json").read_text())["documents"]
+        pairs = [(args.benchmark / f"{i:02d}-{Path(row['document']).stem}",
+                  row["document"], row["status"] == "complete" and
+                  bool(row["runs"]["cached"]) and row["runs"]["cached"][-1]["format_used"])
+                 for i, row in enumerate(rows, 1)]
+    reports = []
+    for pair, document, eligible in pairs:
+        try:
+            if not eligible:
+                raise ValueError("Incomplete benchmark or cached renderer fell back to stock")
+            result = compare_pair(pair, document, args.lines_per_file, args.reverse_points)
+        except (OSError, ValueError, sp.SubprocessError) as error:
+            result = {"document": document, "passed": False, "error": str(error)}
+        reports.append(result)
+        print(f"{document}: {'PASS' if result['passed'] else 'FAIL'} "
+              f"forward={result.get('forward', {})} reverse={result.get('reverse', {})} "
+              f"{result.get('error', '')}", flush=True)
+    with args.output.open("x", encoding="utf-8") as stream:
+        json.dump({"version": 1, "lines_per_file": args.lines_per_file,
+                   "reverse_points": args.reverse_points, "documents": reports}, stream, indent=2)
+        stream.write("\n")
+    return int(not reports or not all(row["passed"] for row in reports))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

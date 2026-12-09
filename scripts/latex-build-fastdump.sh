@@ -14,6 +14,8 @@ destination=$(realpath -m "$2")
 [[ ! -e "$destination" && "$destination/" != "$source_tree/"* ]] || {
     echo 'Choose a new output directory outside the source tree' >&2; exit 2;
 }
+codec=${LATEX_FASTDUMP_CODEC:-1}
+case "$codec" in 0|1) ;; *) echo 'LATEX_FASTDUMP_CODEC must be 0 or 1' >&2; exit 2;; esac
 jobs=${LATEX_FASTDUMP_JOBS:-4}
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid LATEX_FASTDUMP_JOBS' >&2; exit 2; }
 for cmd in cc c++ make patch realpath sha256sum; do
@@ -32,6 +34,19 @@ patch_file="$scripts/patches/pdftex-fastdump-2026.patch"
     cd "$destination/source"
     patch --batch --forward --fuzz=0 -p1 < "$patch_file"
 )
+if [[ "$codec" == 0 ]]; then
+    python3 - "$destination/source/texk/web2c/texmfmp.h" <<'PYCODEC'
+from pathlib import Path
+import hashlib,sys
+p=Path(sys.argv[1])
+s=p.read_bytes()
+old=b'gzsetparams(f, 1, Z_DEFAULT_STRATEGY)'
+if hashlib.sha256(s).hexdigest()!="fc03392768e32d907e71bd0ddbadac6ef02100015f04fc22eb6a7acbe912296f" or s.count(old)!=1:
+    raise SystemExit("Unsupported native format codec source")
+p.write_bytes(s.replace(old,b'gzsetparams(f, 0, Z_DEFAULT_STRATEGY)'))
+PYCODEC
+fi
+printf 'format_gzip_level=%s\n' "$codec" > "$destination/codec-manifest.txt"
 mkdir "$destination/build"
 (
     cd "$destination/build"

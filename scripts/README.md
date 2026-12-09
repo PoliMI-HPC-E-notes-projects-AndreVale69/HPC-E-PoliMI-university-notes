@@ -534,6 +534,58 @@ generation or whole-document compilation is accelerated. Compare native
 writer variants and full-document output independently before selecting a
 production format policy. Keep all generated formats and reports local.
 
+## Experimental full-document worker isolation
+
+A parallel stock TikZ externalization can fail when workers read and write
+the same document-level Hyperref bookmark file (`.out`) and other
+auxiliary files. The AN2DL notes reproduced truncated `\@@BOOKMARK`
+arguments in three concurrent workers. The fallback to serial generation
+completed, but eliminated much of the intended cold-build speedup.
+
+`pdftex-isolated-workers.py` is a standalone research adapter for a
+disposable discovery stage containing the ordinary TikZ `.figlist` and
+`.makefile` files. It does not modify the main renderer or the document's
+source. After trusted stock discovery (external mode list and make):
+
+```bash
+cd /path/to/disposable-discovery-stage
+python3 /path/to/repository/scripts/pdftex-isolated-workers.py prepare MAIN_STEM
+make -j6 -f .pdftex-isolated-workers/workers.makefile allimages
+```
+
+Only the exact supported named-figure command convention is rewritten.
+The adapter copies the discovery state into an immutable snapshot, then
+gives each worker its own directory at the original relative depth. No
+hardlinks are used for writable files. Workers publish only their requested
+PDF and sidecars after successful generation; discovery owns the figure
+hashes. Unsupported recipes, symlinks, and nonempty dependency files
+require fallback to the ordinary path. The whole stage must be discarded
+if any worker fails. The adapter does not publish to the original document
+directory. Retain its logs for diagnosis and compare every generated figure
+and the converged document against a stock build before enabling the mode.
+
+## Experimental GCC LTO builds
+
+Build a source-matched stock or FastDump engine with GCC link-time
+optimization without replacing the installed TeX distribution:
+
+```bash
+LATEX_LTO_JOBS=3 LATEX_LTO_LINK_JOBS=2 \
+    bash scripts/pdftex-build-lto.sh /path/to/texlive-20260301-source \
+    "$HOME/latex-fastdump-lto" fastdump
+```
+
+The recipe pins the supported pdfTeX WEB source fingerprint, uses the same
+base optimization level as the reference build, and enables GCC LTO with
+plugin-aware archive tools. Fat LTO objects preserve native object bytes
+needed by configure probes such as Cairo's floating-point word ordering.
+The build records compiler flags, hashes, object sections and the actual
+LTO link invocation. The local binary is experimental until format
+equivalence, incremental box replay and hardware-profile comparisons pass.
+LTO build time and build-directory storage are not runtime speedups.
+PGO is a separate experiment that needs a representative training workload
+and an independent holdout workload.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

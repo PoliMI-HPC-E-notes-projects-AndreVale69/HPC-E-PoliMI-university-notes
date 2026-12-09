@@ -21,7 +21,7 @@ lto_jobs=${LATEX_LTO_LINK_JOBS:-2}
 [[ "$jobs" =~ ^[1-9][0-9]*$ && "$lto_jobs" =~ ^[1-9][0-9]*$ ]] || {
     echo 'Invalid parallel job count' >&2; exit 2;
 }
-for cmd in gcc g++ gcc-ar gcc-ranlib gcc-nm make patch realpath sha256sum; do
+for cmd in gcc g++ gcc-ar gcc-ranlib gcc-nm make patch realpath sha256sum readelf; do
     command -v "$cmd" >/dev/null || { echo "Missing command: $cmd" >&2; exit 2; }
 done
 expected_web_sha256=38537f10300d66d790a39ed3e55bda01fb5daf1155c2ed6d5925e7983a419c07
@@ -35,7 +35,9 @@ patch_file="$scripts/patches/pdftex-fastdump-2026.patch"
 if [[ "$variant" == fastdump ]]; then
     (cd "$destination/source"; patch --batch --forward --fuzz=0 -p1 < "$patch_file")
 fi
-flags="-O2 -flto=$lto_jobs"
+# Autoconf probes (notably Cairo float word order) inspect object
+# bytes using strings; fat objects retain the native representation.
+flags="-O2 -flto=$lto_jobs -ffat-lto-objects"
 {
     printf 'variant=%s\nCFLAGS=%s\nCXXFLAGS=%s\nLDFLAGS=%s\n' "$variant" "$flags" "$flags" "-flto=$lto_jobs"
     gcc --version

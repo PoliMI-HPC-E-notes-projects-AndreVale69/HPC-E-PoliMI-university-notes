@@ -257,7 +257,7 @@ def main():
     output.mkdir(parents=True)
     report = {"version": 2, "revision": sp.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip(),
               "engine": sp.check_output(["pdflatex", "--version"], env=env, text=True).splitlines()[0],
-              "tool_sha256": {p.name: sha(p) for p in sorted(SCRIPTS.glob("latex-*")) if p.is_file()},
+              "tool_sha256": {p.name: sha(p) for p in sorted([*SCRIPTS.glob("latex-*"), SCRIPTS / "pdftex-isolated-workers.py"]) if p.is_file()},
               "environment_key": sp.check_output(
                   [sys.executable, str(SCRIPTS / "latex-adaptive.py"), "environment"],
                   env=env, text=True).strip(),
@@ -271,7 +271,7 @@ def main():
         result = benchmark(root, document, dest, args, env)
         # Never publish a usable calibration if the implementation changed
         # during the measurements.
-        current_tools = {p.name: sha(p) for p in sorted(SCRIPTS.glob("latex-*")) if p.is_file()}
+        current_tools = {p.name: sha(p) for p in sorted([*SCRIPTS.glob("latex-*"), SCRIPTS / "pdftex-isolated-workers.py"]) if p.is_file()}
         current_env = sp.check_output(
             [sys.executable, str(SCRIPTS / "latex-adaptive.py"), "environment"],
             env=env, text=True).strip()

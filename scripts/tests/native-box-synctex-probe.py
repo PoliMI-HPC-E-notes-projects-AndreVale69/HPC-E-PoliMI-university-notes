@@ -31,7 +31,7 @@ DEFAULT_CIRCUIT = r"""\begin{quantikz}
 \end{quantikz}"""
 
 
-def exercise(root, circuit, experimental_engine=None):
+def exercise(root, circuit, experimental_engine=None, replay="copy"):
     env = dict(os.environ, SOURCE_DATE_EPOCH="1780000000", FORCE_SOURCE_DATE="1", LC_ALL="C")
 
     for key in ("HPC_SYNCTEX_IMPORT", "HPC_SYNCTEX_EXPORT"):
@@ -58,7 +58,7 @@ def exercise(root, circuit, experimental_engine=None):
         if mode == "cached":
             preamble += fixture.definition("hpcBox", content, True)
             preamble += "\\csname endofdump\\endcsname\n"
-            content = r"\leavevmode\copy\hpcBox{}"
+            content = r"\leavevmode" + chr(92) + replay + r"\hpcBox{}"
         (directory / "main.tex").write_text(preamble + fixture.body([content]))
         common = ("-synctex=-1", "-halt-on-error", "-interaction=nonstopmode", "-no-shell-escape")
         if mode == "cached":
@@ -99,7 +99,7 @@ def exercise(root, circuit, experimental_engine=None):
         a, b = [sync.query(d, request, sync.REVERSE) for d in (stock, cached)]
         reverse.append({"page": page, "x": x, "y": y, "stock": a, "cached": b, "exact": a == b})
     result = {"version": 1, "experimental_engine": str(experimental_engine) if experimental_engine else None,
-              "text_exact": text_exact, "raster_exact": raster_exact,
+              "replay": replay, "text_exact": text_exact, "raster_exact": raster_exact,
               "dpi": 120, "forward": queries, "reverse": reverse,
               "navigation_exact": all(r["exact"] for r in queries + reverse)}
     (root / "report.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -115,6 +115,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--circuit", type=Path, help="Trusted standalone figure snippet")
     parser.add_argument("--output", type=Path, help="New diagnostic directory")
+    parser.add_argument("--replay", choices=("copy", "unhcopy"), default="copy",
+                        help="Replay a boxed list or unbox its copied contents")
     parser.add_argument("--experimental-engine", type=Path, help="Opt-in tag export/import research engine")
     args = parser.parse_args()
     engine = args.experimental_engine.resolve() if args.experimental_engine else None
@@ -126,9 +128,9 @@ def main():
         if root.exists() or root.is_relative_to(SCRIPTS.parent):
             parser.error("Use a new diagnostic directory outside the repository")
         root.mkdir(parents=True)
-        return exercise(root, circuit, engine)
+        return exercise(root, circuit, engine, args.replay)
     with tempfile.TemporaryDirectory(prefix="native-box-synctex-") as tmp:
-        return exercise(Path(tmp), circuit, engine)
+        return exercise(Path(tmp), circuit, engine, args.replay)
 
 
 if __name__ == "__main__":

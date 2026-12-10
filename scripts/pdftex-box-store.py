@@ -23,6 +23,26 @@ recorder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(recorder)
 deps = recorder.deps
 FILES = ("format.fmt", "snapshot.json", "audit.json", "validation.json")
+TAGGED_FILES = (*FILES, "synctex.tags")
+
+
+def tag_table(path):
+    # Bound input size and match the native engine's sequential tag protocol.
+    if path.stat().st_size > 64 * 1024 * 1024:
+        raise ValueError("SyncTeX tag table too large")
+    data = regular(path).read_bytes()
+    if not data or not data.endswith(b"\n"):
+        raise ValueError("Empty or unterminated SyncTeX tag table")
+    rows = data[:-1].split(b"\n")
+    if len(rows) > 100000:
+        raise ValueError("SyncTeX tag namespace exhausted")
+    for number, row in enumerate(rows, 1):
+        tag, sep, name = row.partition(b"\t")
+        if (not sep or tag != str(number).encode() or not name or len(name) > 8000
+                or any(c in name for c in (b"\r", b"\t", b"\0"))):
+            raise ValueError("Malformed SyncTeX tag table")
+    return rows
+
 
 
 def encode(value):
@@ -62,12 +82,27 @@ def validate_receipt(receipt, hashes, engine):
     expected = {"version", "format_sha256", "snapshot_sha256", "audit_sha256",
                 "engine_sha256", "dpi", "pages", "raster_exact", "text_exact",
                 "checkpoints_exact"}
-    if not isinstance(receipt, dict) or set(receipt) != expected or receipt["version"] != 1:
+    tagged = "synctex.tags" in hashes
+    if tagged:
+        expected.update(("tags_sha256", "parent_tags_sha256", "navigation_exact",
+                         "forward_queries", "reverse_queries"))
+    if (not isinstance(receipt, dict) or set(receipt) != expected or
+            receipt["version"] != (2 if tagged else 1)):
         raise ValueError("Invalid validation receipt")
     for field, name in (("format_sha256", "format.fmt"),
                         ("snapshot_sha256", "snapshot.json"), ("audit_sha256", "audit.json")):
         if receipt[field] != hashes[name]:
             raise ValueError(f"Validation receipt does not bind {name}")
+    if tagged:
+        if receipt["tags_sha256"] != hashes["synctex.tags"]:
+            raise ValueError("Validation receipt does not bind SyncTeX tags")
+        parent = receipt["parent_tags_sha256"]
+        if parent is not None and (not isinstance(parent, str) or not deps.SHA.fullmatch(parent)):
+            raise ValueError("Invalid parent tag fingerprint")
+        if (receipt["navigation_exact"] is not True or
+                any(type(receipt[k]) is not int or receipt[k] < 1
+                    for k in ("forward_queries", "reverse_queries"))):
+            raise ValueError("Validation receipt does not establish navigation equivalence")
     if receipt["engine_sha256"] != engine or not deps.SHA.fullmatch(engine):
         raise ValueError("Validation engine mismatch")
     if (type(receipt["dpi"]) is not int or receipt["dpi"] < 120 or
@@ -145,8 +180,8 @@ class Store:
         meta = deps.read_json(regular(entry / "entry.json"))
         if sha(encode(meta)) != identity or set(meta) != {"version", "parent", "engine_sha256", "files"}:
             raise ValueError("Generation metadata mismatch")
-        if (meta["version"] != 1 or not isinstance(meta["files"], dict) or
-                set(meta["files"]) != set(FILES) or
+        if (meta["version"] not in (1, 2) or not isinstance(meta["files"], dict) or
+                set(meta["files"]) != set(TAGGED_FILES if meta["version"] == 2 else FILES) or
                 not all(isinstance(h, str) and deps.SHA.fullmatch(h)
                         for h in meta["files"].values()) or
                 (meta["parent"] is not None and
@@ -159,6 +194,8 @@ class Store:
         receipt = deps.read_json(entry / "validation.json")
         validate_audit(snapshot, audit)
         validate_receipt(receipt, meta["files"], meta["engine_sha256"])
+        if meta["version"] == 2:
+            tag_table(entry / "synctex.tags")
         return meta, snapshot, audit
 
     def inspect(self, root, manifest, engine):
@@ -178,16 +215,22 @@ class Store:
         # The path is not a lease; entries are retained, never garbage-collected.
         if result["action"] in ("reuse", "update"):
             result["format"] = str(self.entries / identity / "format.fmt")
+            if meta["version"] == 2:
+                result["tags"] = str(self.entries / identity / "synctex.tags")
         return result
 
-    def publish(self, expected, fmt, snapshot_path, audit_path, receipt_path, engine):
+    def publish(self, expected, fmt, snapshot_path, audit_path, receipt_path, engine, *, tags=None):
         with self.lock():
             parent = self.current_id()
             if parent != expected:
                 raise ValueError("Current generation changed; retry from a new snapshot")
             with tempfile.TemporaryDirectory(prefix=".staging-", dir=self.entries) as tmp:
                 stage = Path(tmp)
-                for name, source in zip(FILES, (fmt, snapshot_path, audit_path, receipt_path)):
+                names = TAGGED_FILES if tags is not None else FILES
+                sources = (fmt, snapshot_path, audit_path, receipt_path)
+                if tags is not None:
+                    sources += (tags,)
+                for name, source in zip(names, sources):
                     before = file_hash(source)
                     with source.open("rb") as src, (stage / name).open("xb") as dst:
                         shutil.copyfileobj(src, dst)
@@ -195,7 +238,7 @@ class Store:
                         os.fsync(dst.fileno())
                     if file_hash(stage / name) != before or file_hash(source) != before:
                         raise ValueError("Artifact changed during publication")
-                hashes = {name: file_hash(stage / name) for name in FILES}
+                hashes = {name: file_hash(stage / name) for name in names}
                 # Detect truncated gzip streams, not just a plausible header.
                 with gzip.open(stage / "format.fmt", "rb") as stream:
                     if not stream.read(1):
@@ -209,6 +252,10 @@ class Store:
                 validate_audit(snapshot, audit)
                 validate_receipt(receipt, hashes, engine_hash)
                 recorder.verify_external(audit["external"])
+                if tags is not None:
+                    new_tags = tag_table(stage / "synctex.tags")
+                    if audit["phase"] == "dump" and receipt["parent_tags_sha256"] is not None:
+                        raise ValueError("Fresh dump must not inherit a tag table")
                 if audit["phase"] == "update":
                     if parent is None:
                         raise ValueError("Incremental publication requires a parent")
@@ -216,6 +263,14 @@ class Store:
                     plan = deps.plan(old_snapshot, snapshot)
                     if plan["action"] != "update" or plan["boxes"] != audit["boxes"]:
                         raise ValueError("Incremental audit does not match planned edits")
+                    if (old["version"] == 2) != (tags is not None):
+                        raise ValueError("Changing tag protocol requires a fresh dump")
+                    if tags is not None:
+                        if receipt["parent_tags_sha256"] != old["files"]["synctex.tags"]:
+                            raise ValueError("Redump did not import the exact parent tag table")
+                        previous = tag_table(self.entries / parent / "synctex.tags")
+                        if new_tags[:len(previous)] != previous:
+                            raise ValueError("Redump changed or discarded inherited tags")
                     if old["engine_sha256"] != engine_hash:
                         raise ValueError("Incremental update changed engine")
                     loaded = [v for k, v in audit["generated"].items() if k.endswith(".fmt")]
@@ -223,7 +278,7 @@ class Store:
                         raise ValueError("Redump did not load the exact parent format")
                     if any(audit["external"].get(k) != v for k, v in old_audit["external"].items()):
                         raise ValueError("Redump dropped or changed retained dependencies")
-                meta = {"version": 1, "parent": parent, "engine_sha256": engine_hash, "files": hashes}
+                meta = {"version": 2 if tags is not None else 1, "parent": parent, "engine_sha256": engine_hash, "files": hashes}
                 identity = sha(encode(meta))
                 write_file(stage / "entry.json", encode(meta))
                 sync_dir(stage)
@@ -260,13 +315,14 @@ def main():
     publish.add_argument("--expected", required=True, help="Current generation SHA-256 or none")
     for name in ("format", "snapshot", "audit", "validation", "engine"):
         publish.add_argument("--" + name, type=Path, required=True)
+    publish.add_argument("--tags", type=Path, help="Validated SyncTeX tag sidecar (version-2 receipt)")
     args = parser.parse_args()
     store = Store(args.cache)
     if args.action == "plan":
         print(json.dumps(store.inspect(args.root, deps.read_json(args.manifest), args.engine), indent=2))
     else:
         expected = None if args.expected == "none" else args.expected
-        print(store.publish(expected, args.format, args.snapshot, args.audit, args.validation, args.engine))
+        print(store.publish(expected, args.format, args.snapshot, args.audit, args.validation, args.engine, tags=args.tags))
 
 
 if __name__ == "__main__":

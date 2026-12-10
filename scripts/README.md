@@ -1038,13 +1038,15 @@ checks passed in all four states. Missing and malformed imports and
 attempted overwrites of an existing export were rejected by the
 experimental engine.
 
-The sidecar is not yet transactionally bound to its format, paths are
-not relocatable, and the tag history grows with every redump. Do not
-enable this patch in the editor or use untrusted sidecar files. The
-probes validate figure source queries in controlled fixtures, not
-navigation for arbitrary surrounding document text. Further work must
-bind the complete tag history to the validated generation and verify
-both navigation directions on independent full-document workloads.
+The version-2 transactional store can now bind a tag sidecar to the
+exact format and validation receipt. Use the chain probe with
+\`--transactional\` to exercise this publication protocol, or
+\`--surrounding\` to include navigation of identical surrounding body
+source. Paths remain non-relocatable, and tag history still grows with
+each redump. Do not enable this patch in the editor or use untrusted
+sidecar files. The controlled fixtures do not establish navigation
+equivalence for arbitrary full documents. Independent full-document
+validation remains necessary.
 The ordinary preamble cache does not require this experiment.
 
 ## Worker scaling and incremental edit experiments
@@ -1147,6 +1149,48 @@ prove that individual figures are independent of the changed context.
 bash scripts/tests/tikz-preamble-invalidation-smoke.sh
 bash scripts/tests/isolated-preflight-smoke.sh
 ```
+
+## Tagged transactional native box generations
+
+Version-1 cache entries remain readable. The optional version-2
+publication adds an immutable \`synctex.tags\` artifact and requires a
+version-2 validation receipt containing the existing receipt fields
+plus \`tags_sha256\`, \`parent_tags_sha256\` (null for a fresh dump),
+\`navigation_exact\`, \`forward_queries\`, and \`reverse_queries\`.
+Both query counts must be positive and navigation equivalence must be
+affirmed by the trusted validation caller. This is a local attestation,
+not independent proof of the claimed validation.
+
+Pass \`--tags /path/to/sidecar\` when publishing with
+\`pdftex-box-store.py\`. The store checks sequential tag identifiers,
+sidecar integrity, the exact parent table fingerprint and append-only
+inheritance during redumps. The native sidecar is read outside TeX's
+recorder, so the caller must explicitly bind the import to its receipt.
+Never reuse the format independently of its returned \`tags\` path.
+A protocol change requires a fresh dump. New incremental updates
+require a fresh dump when the inherited table reaches 90,000 tags
+(a conservative headroom policy below the engine's 100,000-tag limit).
+This threshold does not guarantee that any arbitrary next redump fits;
+the native engine and store still reject oversized tables.
+
+\`\`\`bash
+python3 scripts/tests/native-box-synctex-chain.py \
+    --engine "$HOME/latex-synctex-tags/pdftex" \
+    --transactional --output "$HOME/latex-tagged-chain"
+\`\`\`
+
+The regression publishes four actual format generations after
+INITEX recorder audit, ordinary/replay text, raster, auxiliary and
+navigation equivalence checks. It imports the exact committed parent
+format and tag table for each subsequent redump. An optional
+\`--circuits FIRST SECOND --surrounding\` probe accepts two trusted
+standalone Quantikz snippets with unique H and A gates respectively
+and tests navigation in the shared surrounding body source as well.
+The X58 runs passed 28 forward/124 inverse queries on the original
+two-box fixture and 52 forward/176 inverse queries on two real
+Quantum Computing circuit snippets with surrounding text. These
+are reduced-document correctness experiments, not full-course or
+calibrated performance results. The normal renderer remains unchanged.
 
 ## Development and validation
 

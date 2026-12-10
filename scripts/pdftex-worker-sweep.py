@@ -45,6 +45,8 @@ def main():
     parser.add_argument("--jobs", type=int, nargs="+", default=[6])
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=2400)
+    parser.add_argument("--candidate-wrapper", type=Path,
+                        help="Trusted pinned engine wrapper directory for cached candidates only")
     parser.add_argument("--batch-helper", type=Path)
     parser.add_argument("--verify-batch", action="store_true")
     parser.add_argument("--lines-per-file", type=int, default=2)
@@ -64,6 +66,25 @@ def main():
     env = {k:v for k,v in os.environ.items() if not k.startswith("LATEX_")}
     if os.environ.get("LATEX_TEXLIVE_BIN"):
         env["PATH"] = os.environ["LATEX_TEXLIVE_BIN"] + os.pathsep + env["PATH"]
+    candidate_env = dict(env)
+    wrapper = args.candidate_wrapper.resolve() if args.candidate_wrapper else None
+
+    def wrapper_key():
+        if not wrapper:
+            return None
+        manifest = json.loads((wrapper/"manifest.json").read_text())
+        engine = Path(manifest["engine"])
+        if manifest["version"] != 1 or bench.sha(engine) != manifest["engine_sha256"]:
+            raise ValueError("Invalid candidate engine fingerprint")
+        for name in ("pdftex", "pdflatex"):
+            if not os.access(wrapper/name, os.X_OK) or bench.sha(wrapper/name) != manifest["wrappers"][name]:
+                raise ValueError("Invalid candidate engine wrapper")
+        return {"path":str(wrapper),"manifest_sha256":bench.sha(wrapper/"manifest.json"),
+                "engine_sha256":manifest["engine_sha256"]}
+
+    if wrapper:
+        candidate_env["PATH"] = str(wrapper) + os.pathsep + env["PATH"]
+    candidate_key = wrapper_key()
     inventory = json.loads(sp.check_output([sys.executable, str(SCRIPTS/"latex-inventory.py"),
                                           str(root), "--json"], env=env))
     known = {x["path"] for x in inventory}
@@ -79,7 +100,7 @@ def main():
               "revision":sp.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),
               "tools":tools(),"environment_key":environment(),"jobs":args.jobs,
               "batch_helper_sha256":bench.sha(helper) if helper else None,
-              "verify_batch":args.verify_batch,"documents":[]}
+              "verify_batch":args.verify_batch,"candidate_wrapper":candidate_key,"documents":[]}
 
     def save():
         tmp=out/"report.tmp"
@@ -87,7 +108,7 @@ def main():
         tmp.replace(out/"report.json")
 
     def check_environment():
-        if (tools()!=report["tools"] or environment()!=report["environment_key"] or
+        if (tools()!=report["tools"] or environment()!=report["environment_key"] or wrapper_key()!=candidate_key or
                 (helper and bench.sha(helper)!=report["batch_helper_sha256"])):
             raise ValueError("Toolchain changed during worker sweep")
 
@@ -128,7 +149,7 @@ def main():
                     try:
                         check_environment()
                         run=bench.run_build(cached,document,"cached","cold",variant,
-                            {**env,"LATEX_JOBS":str(n),"LATEX_ISOLATED_WORKERS":"on"},args.timeout)
+                            {**candidate_env,"LATEX_JOBS":str(n),"LATEX_ISOLATED_WORKERS":"on"},args.timeout)
                         run.update(workers.classify((variant/run["log"]).read_text(errors="replace")))
                         v["run"]=run
                         save()

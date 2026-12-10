@@ -1192,6 +1192,47 @@ Quantum Computing circuit snippets with surrounding text. These
 are reduced-document correctness experiments, not full-course or
 calibrated performance results. The normal renderer remains unchanged.
 
+## Native-box full-document research probe
+
+`pdftex-native-document-probe.py` uses a previously converged trusted
+benchmark snapshot, checks all tracked source files against the
+repository, and creates independent stock and cached working copies.
+It accepts one explicitly selected, lexically simple unnamed Quantikz
+environment occupying complete source lines. The padded dump input
+has the original file name and line numbers. The replay input retains
+the original line count, replacing only the selected environment.
+The complete original main preamble is restored before replay.
+All generated and transformed files are confined to the diagnostic
+output directory.
+
+```bash
+python3 scripts/pdftex-native-document-probe.py \
+    --document quantum-computing/notes/quantum-computing.tex \
+    --seed /path/to/validated/converged/quantum-computing \
+    --source sections/transpiling/quantum-transpiling/scheduling.tex \
+    --lines 12:14 --engine /path/to/experimental/tag-engine \
+    --batch-helper /path/to/synctex-batch \
+    --output "$HOME/latex-native-document-probe"
+```
+
+The probe measures one warm engine pass from the same existing TikZ
+cache and converged checkpoint state, plus the independent native dump.
+It is not a full latexmk convergence benchmark and it does not certify
+other circuits. It verifies all page rasters at 120 DPI, extracted
+text, checkpoints and sampled bidirectional navigation, with mandatory
+forward queries for the selected original circuit lines. The explicitly
+transformed source is accepted only with its exact stock/replay hashes
+and unchanged line count. The ordinary navigation checker still
+requires identical source bytes. No navigation differences are
+suppressed.
+
+The original and transformed circuit, dump source, engine and source
+fingerprints, build logs, output comparisons and navigation mismatch
+details are retained. The native format is diagnostic only; the probe
+does not publish it to the transactional store or change the editor
+renderer. Context differences and repeated source input names can
+prevent equivalence even when isolated snippets have passed.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

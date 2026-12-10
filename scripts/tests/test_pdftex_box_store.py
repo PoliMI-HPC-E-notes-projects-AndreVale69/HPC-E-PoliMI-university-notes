@@ -277,6 +277,19 @@ class StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "tag protocol"):
             self.publish(second)
 
+    def test_tag_history_budget_forces_fresh_dump(self):
+        self.prepare()
+        first = self.publish_tagged(self.tagged_receipt())
+        self.edit(first)
+        old = self.cache.read(first)[0]["files"]["synctex.tags"]
+        with patch.object(store, "TAG_REBUILD_THRESHOLD", 1):
+            result = self.cache.inspect(self.work, self.manifest, self.engine)
+            self.assertEqual(result["action"], "rebuild")
+            self.assertNotIn("tags", result)
+            with self.assertRaisesRegex(ValueError, "fresh dump"):
+                self.publish_tagged(self.tagged_receipt(b"1\ta.tex\n2\tb.tex\n", old), first)
+            self.assertEqual(self.cache.current_id(), first)
+
     def test_tag_corruption_detected(self):
         self.prepare()
         first = self.publish_tagged(self.tagged_receipt())

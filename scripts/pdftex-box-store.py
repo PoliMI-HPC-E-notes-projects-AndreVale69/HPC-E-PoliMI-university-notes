@@ -24,6 +24,8 @@ spec.loader.exec_module(recorder)
 deps = recorder.deps
 FILES = ("format.fmt", "snapshot.json", "audit.json", "validation.json")
 TAGGED_FILES = (*FILES, "synctex.tags")
+# Reserve headroom below the native engine's 100,000-tag import/export limit.
+TAG_REBUILD_THRESHOLD = 90000
 
 
 def tag_table(path):
@@ -211,6 +213,10 @@ class Store:
         except (OSError, ValueError):
             return {"action": "rebuild", "reason": "External dependency changed", "generation": identity}
         result = deps.plan(snapshot, current)
+        if meta["version"] == 2 and result["action"] == "update" and len(
+                tag_table(self.entries / identity / "synctex.tags")) >= TAG_REBUILD_THRESHOLD:
+            return {"action": "rebuild", "reason": "SyncTeX tag history near engine limit",
+                    "generation": identity, "boxes": current["order"]}
         result["generation"] = identity
         # The path is not a lease; entries are retained, never garbage-collected.
         if result["action"] in ("reuse", "update"):
@@ -269,6 +275,8 @@ class Store:
                         if receipt["parent_tags_sha256"] != old["files"]["synctex.tags"]:
                             raise ValueError("Redump did not import the exact parent tag table")
                         previous = tag_table(self.entries / parent / "synctex.tags")
+                        if len(previous) >= TAG_REBUILD_THRESHOLD:
+                            raise ValueError("SyncTeX tag history requires a fresh dump")
                         if new_tags[:len(previous)] != previous:
                             raise ValueError("Redump changed or discarded inherited tags")
                     if old["engine_sha256"] != engine_hash:

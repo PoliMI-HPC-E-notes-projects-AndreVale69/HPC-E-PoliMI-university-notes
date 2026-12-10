@@ -72,6 +72,12 @@ class BatchTests(unittest.TestCase):
                     sync.batch_queries(self.directory, "main.pdf", self.requests,
                                        sync.FORWARD, "/helper")
 
+    def test_upstream_negative_width_diagnostic(self):
+        with patch.object(sync.sp, "run") as run:
+            run.return_value.stdout = "Negative width\n" + self.result
+            self.assertEqual(sync.batch_queries(self.directory, "main.pdf", self.requests,
+                                                sync.FORWARD, "/helper"), [[FORWARD]])
+
     def test_empty_batch_answer(self):
         with patch.object(sync.sp, "run") as run:
             run.return_value.stdout = "SyncTeX Warning: No tag for file\nBEGIN 0\nEND 0\n"

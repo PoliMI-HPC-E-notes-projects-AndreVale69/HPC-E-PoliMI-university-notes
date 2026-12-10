@@ -125,7 +125,7 @@ def batch_queries(directory, pdf, requests, fields, helper):
             block = None
         elif block is not None:
             block.append(line)
-        elif line and not line.startswith("SyncTeX Warning:"):
+        elif line and line != "Negative width" and not line.startswith("SyncTeX Warning:"):
             raise ValueError("Unexpected SyncTeX batch output")
     if block is not None or len(results) != len(requests):
         raise ValueError("Incomplete SyncTeX batch")

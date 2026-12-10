@@ -2,6 +2,7 @@
 """Compare sampled forward and inverse SyncTeX queries in benchmark copies."""
 import argparse
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -145,7 +146,11 @@ def query_many(directory, pdf, requests, fields, helper=None, verify=False):
 
 
 def compare_pair(pair, document, line_limit=12, point_limit=500,
-                 helper=None, verify=False):
+                 helper=None, verify=False, *, transformed=None):
+    # Only explicit research callers may compare line-preserving transformed sources.
+    # The ordinary verifier still rejects every differing source.
+    transformed = transformed or {}
+    seen_transformed = set()
     dirs = {mode: (pair / mode).resolve() for mode in ("stock", "cached")}
     pdf = Path(document).with_suffix(".pdf").name
     stem = Path(document).stem
@@ -178,10 +183,21 @@ def compare_pair(pair, document, line_limit=12, point_limit=500,
                 raise ValueError(f"Missing main source: {name}")
             excluded.append(name)
             continue
-        if paths["stock"].read_bytes() != paths["cached"].read_bytes():
-            raise ValueError(f"Different source inputs: {name}")
+        original, candidate = (paths[mode].read_bytes() for mode in ("stock", "cached"))
+        if original != candidate:
+            allowed = transformed.get(name)
+            if (not allowed or allowed["stock_sha256"] != hashlib.sha256(original).hexdigest()
+                    or allowed["cached_sha256"] != hashlib.sha256(candidate).hexdigest()
+                    or len(original.splitlines()) != len(candidate.splitlines())):
+                raise ValueError(f"Different source inputs: {name}")
+            seen_transformed.add(name)
         candidates = source_lines(paths["stock"], name == main)
         lines = sample(candidates, line_limit)
+        if name in transformed:
+            required = transformed[name]["required_lines"]
+            if not set(required) <= set(candidates):
+                raise ValueError(f"Invalid required source lines: {name}")
+            lines = sorted(set(lines) | set(required))
         coverage.append({"source": name, "eligible_lines": len(candidates), "sampled_lines": len(lines)})
         for line in lines:
             key = (name, line)
@@ -191,6 +207,8 @@ def compare_pair(pair, document, line_limit=12, point_limit=500,
                 if tag:
                     forward_requests[mode][key] = ["view", "-i", f"{line}:0:{tag}", "-o", pdf]
 
+    if seen_transformed != set(transformed):
+        raise ValueError("Missing or unchanged declared transformed source")
     forward_results = {}
     for mode, directory in dirs.items():
         requests = forward_requests[mode]
@@ -214,7 +232,7 @@ def compare_pair(pair, document, line_limit=12, point_limit=500,
     return {"document": document, "passed": bool(passed), "forward": dict(forward),
             "reverse": dict(reverse), "candidate_reverse_points": len(points),
             "coverage": coverage, "excluded_unpaired_inputs": excluded,
-            "mismatches": mismatches}
+            "transformed_sources": transformed, "mismatches": mismatches}
 
 
 def main():

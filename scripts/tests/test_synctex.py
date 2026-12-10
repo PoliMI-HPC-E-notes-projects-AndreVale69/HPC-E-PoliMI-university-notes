@@ -165,6 +165,22 @@ class PairTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Different source"):
             sync.compare_pair(self.pair, "main.tex")
 
+    def test_explicit_transformed_sources_require_exact_hashes_and_lines(self):
+        import hashlib
+        stock, cached = (self.pair / m / "main.tex" for m in ("stock", "cached"))
+        cached.write_text(stock.read_text().replace("Hello", "Replay"))
+        declared = {"main.tex": {"stock_sha256": hashlib.sha256(stock.read_bytes()).hexdigest(),
+                    "cached_sha256": hashlib.sha256(cached.read_bytes()).hexdigest(),
+                    "required_lines": [4]}}
+        with patch.object(sync, "query", side_effect=lambda d, a, f:
+                          [FORWARD] if f == sync.FORWARD else [("main.tex", "4", "-1")]):
+            result = sync.compare_pair(self.pair, "main.tex", transformed=declared)
+            self.assertTrue(result["passed"])
+            self.assertEqual(result["transformed_sources"], declared)
+        cached.write_text(cached.read_text()+"\n")
+        with self.assertRaisesRegex(ValueError, "Different source"):
+            sync.compare_pair(self.pair, "main.tex", transformed=declared)
+
     def test_generated_unpaired_source_is_reported(self):
         stock = self.pair / "stock"
         (stock / "generated.tex").touch()

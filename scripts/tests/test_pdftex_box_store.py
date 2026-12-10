@@ -213,6 +213,77 @@ class StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dropped"):
             self.publish(first)
 
+    def tagged_receipt(self, data=b"1\ta.tex\n", parent=None, **overrides):
+        tags = self.artifacts / "tags"
+        tags.write_bytes(data)
+        self.receipt(version=2, tags_sha256=store.file_hash(tags),
+                     parent_tags_sha256=parent, navigation_exact=True,
+                     forward_queries=2, reverse_queries=3, **overrides)
+        return tags
+
+    def publish_tagged(self, tags, expected=None):
+        return self.cache.publish(expected, *(self.artifacts / n for n in store.FILES),
+                                  self.engine, tags=tags)
+
+    def test_tagged_chain(self):
+        self.prepare()
+        first = self.publish_tagged(self.tagged_receipt())
+        self.assertIn("tags", self.cache.inspect(self.work, self.manifest, self.engine))
+        self.edit(first)
+        old = self.cache.read(first)[0]["files"]["synctex.tags"]
+        second = self.publish_tagged(self.tagged_receipt(b"1\ta.tex\n2\tb.tex\n", old), first)
+        self.assertEqual(self.cache.read(second)[0]["version"], 2)
+        self.cache.read(first)
+
+    def test_tagged_receipt_requires_navigation_and_hash(self):
+        self.prepare()
+        tags = self.tagged_receipt()
+        for key, value in (("navigation_exact", False), ("forward_queries", 0),
+                           ("reverse_queries", 0), ("tags_sha256", "0"*64)):
+            self.tagged_receipt()
+            p = self.artifacts / "validation.json"
+            r = json.loads(p.read_text()); r[key] = value
+            p.write_bytes(store.encode(r))
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.publish_tagged(tags)
+            self.assertIsNone(self.cache.current_id())
+
+    def test_malformed_tags_rejected(self):
+        self.prepare()
+        for value in (b"", b"2\ta.tex\n", b"1\ta.tex", b"1\t\n", b"1\ta\0b\n"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.publish_tagged(self.tagged_receipt(value))
+
+    def test_parent_table_cannot_be_replaced(self):
+        self.prepare()
+        first = self.publish_tagged(self.tagged_receipt())
+        self.edit(first)
+        old = self.cache.read(first)[0]["files"]["synctex.tags"]
+        for data, fingerprint in ((b"1\tother.tex\n", old),
+                                  (b"1\ta.tex\n2\tb.tex\n", "0"*64)):
+            with self.assertRaises(ValueError):
+                self.publish_tagged(self.tagged_receipt(data, fingerprint), first)
+            self.assertEqual(self.cache.current_id(), first)
+
+    def test_protocol_transition_requires_dump(self):
+        first = self.initial()
+        self.edit(first)
+        with self.assertRaisesRegex(ValueError, "tag protocol"):
+            self.publish_tagged(self.tagged_receipt(), first)
+        self.prepare()
+        second = self.publish_tagged(self.tagged_receipt(), first)
+        (self.work / "a.tex").write_text("edited again")
+        self.prepare(self.cache.read(second)[0]["files"]["format.fmt"], "update")
+        with self.assertRaisesRegex(ValueError, "tag protocol"):
+            self.publish(second)
+
+    def test_tag_corruption_detected(self):
+        self.prepare()
+        first = self.publish_tagged(self.tagged_receipt())
+        (self.cache.entries / first / "synctex.tags").write_bytes(b"1\tother.tex\n")
+        with self.assertRaisesRegex(ValueError, "artifact hash mismatch"):
+            self.cache.inspect(self.work, self.manifest, self.engine)
+
     def test_symlinked_artifact_rejected(self):
         self.prepare()
         p = self.artifacts / "format.fmt"

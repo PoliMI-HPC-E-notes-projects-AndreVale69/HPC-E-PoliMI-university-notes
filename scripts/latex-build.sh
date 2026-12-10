@@ -21,6 +21,10 @@ dep_helper="$script_dir/latex-fmt-deps.py"
 mode=$1
 doc=$2
 case "$mode" in fast|full|parallel|format|ensure-format) ;; *) echo "Invalid build mode: $mode" >&2; exit 2;; esac
+jobs_request=${LATEX_JOBS:-}
+if [[ -n "$jobs_request" && "$jobs_request" != auto && ! "$jobs_request" =~ ^[1-9][0-9]*$ ]]; then
+    echo "LATEX_JOBS must be auto or a positive integer" >&2; exit 2
+fi
 isolated_workers=${LATEX_ISOLATED_WORKERS:-off}
 case "$isolated_workers" in on|off) ;; *) echo "LATEX_ISOLATED_WORKERS must be on or off" >&2; exit 2;; esac
 if [[ "$isolated_workers" == on ]]; then
@@ -198,8 +202,13 @@ prepare_tikz() (
     # Keep conservative RAM headroom: each worker is budgeted 512 MiB.
     mem=$(awk '/^MemAvailable:/ {print int($2/524288)}' /proc/meminfo)
     if [[ "$mem" =~ ^[0-9]+$ ]] && (( mem > 1 && workers > mem-1 )); then workers=$((mem-1)); fi
-    workers=${LATEX_JOBS:-$workers}
+    if [[ "$jobs_request" == auto ]]; then
+        workers=$(python3 "$script_dir/latex-worker-budget.py" "$(nproc)")
+    elif [[ -n "$jobs_request" ]]; then
+        workers=$jobs_request
+    fi
     if [[ "${LATEX_PARALLEL:-auto}" == off ]]; then workers=1; fi
+    echo "TikZ: worker budget $workers"
     [[ "$workers" =~ ^[1-9][0-9]*$ ]] || { echo "LATEX_JOBS must be positive" >&2; exit 2; }
     # The current notes reference local files or paths relative to their course.
     # Preserve the relative directory depth of the document in staging.
@@ -389,7 +398,7 @@ hint_helper="$script_dir/latex-figure-hint.py"
 if [[ "$stem" =~ ^[a-zA-Z0-9_-]+$ ]]; then
     if [[ "${LATEX_FIGURE_PREFLIGHT:-auto}" != off ]]; then
         figure_hint=$(python3 "$hint_helper" snapshot "$stem" 2>/dev/null) || figure_hint=
-        if [[ "$mode" == fast && -n "$figure_hint" && "${LATEX_FIGURE_PREFLIGHT:-auto}" == on ]]; then
+        if [[ ( "$mode" == fast || "$mode" == full ) && -n "$figure_hint" && "${LATEX_FIGURE_PREFLIGHT:-auto}" == on ]]; then
             hint_pending=$(python3 "$hint_helper" count "$stem" 2>/dev/null) || hint_pending=0
             [[ "$hint_pending" =~ ^[0-9]+$ ]] || hint_pending=0
         fi
@@ -401,16 +410,20 @@ record_figure_hint() {
     fi
 }
 prepared=0
+hint_threshold=4
+if [[ "$isolated_workers" == on && "${LATEX_FIGURE_PREFLIGHT:-auto}" == on ]]; then
+    hint_threshold=2
+fi
 if grep -Fq 'prefix=tikz-cache/' "$file"; then
     mkdir -p tikz-cache
     cache_stamp=".$stem.tikz.sha256"
     invalidate=0
     [[ -f "$cache_stamp" && "$(cat "$cache_stamp")" == "$key" ]] || invalidate=1
-    if [[ "$invalidate" == 1 ]] || { [[ "${LATEX_PARALLEL:-auto}" != off ]] && { [[ "$mode" == parallel || "$hint_pending" -ge 4 ]] || [[ -z "$(find tikz-cache -type f -name '*.pdf' -print -quit)" ]]; }; }; then
+    if [[ "$invalidate" == 1 ]] || { [[ "${LATEX_PARALLEL:-auto}" != off ]] && { [[ "$mode" == parallel || "$hint_pending" -ge "$hint_threshold" ]] || [[ -z "$(find tikz-cache -type f -name '*.pdf' -print -quit)" ]]; }; }; then
         # These project documents have simple root filenames. Other filenames
         # use the regular engine path to avoid unsafe TeX command interpolation.
         if [[ "$stem" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-            if (( hint_pending >= 4 )); then echo "TikZ: preflight detected $hint_pending changed or missing figures"; fi
+            if (( hint_pending >= hint_threshold )); then echo "TikZ: preflight detected $hint_pending changed or missing figures"; fi
             prepare_tikz
             prepared=1
         fi

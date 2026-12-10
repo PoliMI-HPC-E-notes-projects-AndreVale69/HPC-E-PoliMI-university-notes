@@ -1099,6 +1099,55 @@ combined codec/PGO experiments without changing installed engines.
 Validate format compatibility, size, replay, and real document outputs
 before choosing this variant.
 
+## Full-pipeline native engine experiments and worker budgeting
+
+The experimental engine wrapper creates stable local `pdftex` and
+`pdflatex` launchers from a trusted compatible engine. Unlike
+`LATEX_FASTDUMP_BIN`, which affects only INITEX generation, these wrappers
+route all normal engine calls, including discovery, externalization and
+replay, through the chosen executable. They pin the selected TeX
+installation, disable automatic format generation, and check the binary
+SHA-256 before invocation. They do not replace the installed TeX Live
+executables.
+
+```bash
+python3 scripts/latex-engine-wrapper.py --engine /absolute/path/to/pdftex \
+    --output "$HOME/latex-engine-wrappers"
+# Keep the normal TeX Live utilities on PATH.
+LATEX_TEXLIVE_BIN="$HOME/latex-engine-wrappers" LATEX_PREAMBLE=auto \
+    LATEX_ISOLATED_WORKERS=on LATEX_JOBS=auto LATEX_FIGURE_PREFLIGHT=on \
+    scripts/latex-build.sh full main.tex
+```
+
+A version match alone does not establish full compatibility. The sweep
+option `--candidate-wrapper` retains ordinary stock reference builds
+and verifies the independently selected candidate's exact PDF and
+sampled navigation. The wrapper's binary hash is checked throughout the
+experiment. The wrapper is intentionally opt-in, not an installed
+system tool or an adaptive-policy decision.
+
+`LATEX_JOBS=auto` explicitly requests all available logical CPUs,
+bounded by an estimated 512 MiB per worker and a 1 GiB memory reserve.
+The Linux helper also considers cgroup v2 memory limits. This is a
+conservative heuristic, not a hard memory cap; real TeX peak memory
+can exceed the estimate. The existing default is unchanged.
+With isolated workers and explicit `LATEX_FIGURE_PREFLIGHT=on`, both
+fast and full builds can route two or more lexically detected edited
+figures through stock discovery and private workers. The hint is never
+used to authorize cache reuse or skip actual PGF dependency checking.
+
+The preamble invalidation smoke test demonstrates why comparing only
+against incremental stock output can be misleading: editing a macro
+used by an externalized figure leaves the stock incremental image
+obsolete, while the cached renderer matches a fresh stock build.
+Keep conservative invalidation until a verified dependency model can
+prove that individual figures are independent of the changed context.
+
+```bash
+bash scripts/tests/tikz-preamble-invalidation-smoke.sh
+bash scripts/tests/isolated-preflight-smoke.sh
+```
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

@@ -1233,6 +1233,22 @@ does not publish it to the transactional store or change the editor
 renderer. Context differences and repeated source input names can
 prevent equivalence even when isolated snippets have passed.
 
+The first full Quantum Computing experiment on X58 produced 585/585
+matching page rasters, identical extracted text, and identical
+checkpoints. The warm engine passes took 47.78 s (stock) and 50.69 s
+(native replay), with a 2.42 s format dump. These are single diagnostic
+observations with different engine builds, not a performance
+recommendation. The navigation gate failed: 324 exact forward queries,
+20 jointly empty queries, three forward mismatches (the main source
+and two circuit lines), and 100 exact sampled reverse queries.
+A targeted follow-up also matched all 17 inverse positions for the
+selected circuit. The two circuit-line queries returned 141 stock
+records each but only one nonmatching replay record each, confirmed
+against the installed CLI. The replay map contained duplicate input
+names for the main source and the selected section. This identifies
+a shared-source tag namespace problem that must be resolved before
+native-box eligibility can be extended to full course documents.
+
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and

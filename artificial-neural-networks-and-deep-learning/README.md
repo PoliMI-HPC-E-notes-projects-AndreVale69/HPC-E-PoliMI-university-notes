@@ -5,7 +5,7 @@ The notes are taken from the books required for the course:
 - _Ian Goodfellow, Yoshua Bengio, and Aaron Courville_, **Deep Learning**, Editore: MIT Press, ISBN: 978-0262035613, http://www.deeplearningbook.org/.
 - Course slides.
 
-You can view/download the PDF [here](notes/artificial-neural-networks-and-deep-learning.pdf). In the [notes folder](notes/), you can also see the source code.
+You can view/download the v0.7.1 PDF [here](notes/artificial-neural-networks-and-deep-learning.pdf). In the [notes folder](notes/), you can also see the source code.
 
 For any issue, [use the appropriate section](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/issues).
 

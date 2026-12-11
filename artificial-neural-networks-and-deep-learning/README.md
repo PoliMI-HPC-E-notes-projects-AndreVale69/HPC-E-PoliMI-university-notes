@@ -11,10 +11,9 @@ For any issue, [use the appropriate section](https://github.com/PoliMI-HPC-E-not
 
 ## Correlated Projects
 
-During the Artificial Neural Networks and Deep Learning for HPC course, me and my other three colleagues Alberto Ondei, [Abdullah Javed](https://it.linkedin.com/in/javedabdullah), [Filippo Barbari](https://www.hpc.cineca.it/staff/barbari-filippo/) created two projects:
-
-1. [Time Series Classification](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-1-2025). Deep Neural Netowrk (TCN + BiLSTM with Attention) model on multivariate time-series classification.
-2. [Image Classification](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2-2025). Histopathology image classification to predict molecular subtypes. Includes datasets, EDA and preprocessing notebooks, patch extraction, baseline models, and training utilities for quick experiments and reproducible evaluation.
+1. [Challenge 1 (2025) — Time Series Classification](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-1-2025). Deep neural network (TCN + BiLSTM with Attention) model on multivariate time-series classification.
+2. [Challenge 2 (2025) — Histopathology Image Classification](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2-2025). Histopathology image classification to predict molecular subtypes. Includes datasets, EDA and preprocessing notebooks, patch extraction, baseline models, and training utilities for quick experiments and reproducible evaluation.
+3. [Challenge (2026/2027) — Galaxy Morphology Classification](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2026). Classifies galaxy images into ten morphology classes using an ensemble of fine-tuned DINOv2 Vision Transformers and DINOv3 ConvNeXt models. At inference, the ensemble combines predictions from rotated and mirrored views.
 
 ## Course Syllabus
 

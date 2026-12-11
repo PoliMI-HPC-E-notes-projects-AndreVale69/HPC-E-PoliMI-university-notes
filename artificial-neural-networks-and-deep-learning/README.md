@@ -1,4 +1,4 @@
-# (2025/2026) Artificial Neural Networks and Deep Learning
+# (2025/2026) and (2026/2027) Artificial Neural Networks and Deep Learning
 
 The notes are taken from the books required for the course: 
 

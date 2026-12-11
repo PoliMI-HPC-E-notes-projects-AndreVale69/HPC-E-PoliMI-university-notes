@@ -58,7 +58,7 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
     </tr>
     <tr>
         <td align="center">❌</td>
-        <td>2025/2026</td>
+        <td>2025/2026<br>2026/2027</td>
         <td>Artificial Neural Networks and Deep Learning</td>
         <td><a href="https://onlineservices.polimi.it/manifesti/manifesti/controller/ricerche/RicercaPerDocentiPublic.do?EVN_PRODOTTI=evento&n_docente=Matteucci%20Matteo&k_doc=104160&lang=EN&aa=2025&tab_ricerca=1" target="_blank">Matteucci Matteo</a></td>
         <td><ul>

@@ -13,6 +13,7 @@
   - add `Software Architecture and Middleware`
   - add `Client-Server and Multi-Tier Architectures`
   - add `Service-Oriented Architecture (SOA)`
+- reformat the LaTeX sources and rebuild the notes PDF
 
 ---------------------
 

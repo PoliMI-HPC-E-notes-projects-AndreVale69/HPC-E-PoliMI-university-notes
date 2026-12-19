@@ -11,6 +11,7 @@
 
 - add `Modeling`
   - add `Software Architecture and Middleware`
+    - add a Network Operating System example and revise the architecture diagrams to show how middleware builds on the socket API
   - add `Client-Server and Multi-Tier Architectures`
   - add `Service-Oriented Architecture (SOA)`
 - reformat the LaTeX sources and rebuild the notes PDF

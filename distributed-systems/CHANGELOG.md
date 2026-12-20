@@ -12,6 +12,11 @@
 - add `Modeling`
   - add `Software Architecture and Middleware`
     - add a Network Operating System example and revise the architecture diagrams to show how middleware builds on the socket API
+    - compare hardware, NOS, and middleware in a table of communication abstraction levels
+    - clarify business-unaware middleware and the three functional service categories
+    - expand special application services with cross-domain transaction examples and illustrative Python code
+    - explain naming, security, and failure handling through practical examples and their relationship to distribution transparency
+    - improve diagram sizing, figure references, captions, and example box titles
   - add `Client-Server and Multi-Tier Architectures`
   - add `Service-Oriented Architecture (SOA)`
 - reformat the LaTeX sources and rebuild the notes PDF

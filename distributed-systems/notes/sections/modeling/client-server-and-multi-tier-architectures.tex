@@ -22,8 +22,115 @@ Rather than designing every distributed system from scratch, we can \hl{adopt we
     \item \textbf{Run-time architecture} describes \hl{how components are organized.}
 \end{itemize}
 
+\highspace
+The following \autoref{fig:runtime-architecture-vs-style} illustrates the difference between an architectural style and a run-time architecture using an online-banking system.
+\begin{itemize}
+    \item An \textbf{architectural style} (top) is a reusable template: it fixes the \emph{roles} (client, server) and the \emph{rules} of their interaction, but no concrete machine.
+    \item A \textbf{run-time architecture} (bottom) is one real system while it executes: concrete \emph{components} connected by \emph{connectors} that carry \emph{exchanged data}.
+\end{itemize}
+Here the online-banking system follows the client-server style; each component plays one of the style's roles.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{runtime-architecture-vs-style}
+    \tikzwidth{\textwidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            panel/.style={draw=#1, thick, rounded corners=3pt, fill=#1!4},
+            ptitle/.style={anchor=north west, font=\normalsize\bfseries},
+            psub/.style={anchor=north west, font=\footnotesize\itshape, text=black!65},
+            % abstract roles (style) vs concrete components (run-time)
+            role/.style={draw=blue!50!black, dashed, thick, rounded corners=2pt, fill=white,
+            minimum width=2.1cm, minimum height=0.85cm, align=center, font=\small\bfseries},
+            comp/.style={draw=black!70, thick, rounded corners=2pt, fill=blue!8,
+            minimum width=2.1cm, minimum height=0.8cm, align=center, font=\small},
+            db/.style={cylinder, shape border rotate=90, aspect=0.25, draw=black!70, thick,
+                fill=blue!8, minimum width=2.0cm, minimum height=1.0cm, align=center,
+            font=\small},
+            conn/.style={->, very thick, violet!60!black},
+            absconn/.style={->, thick, dashed, violet!60!black},
+            data/.style={draw=orange!70!black, fill=orange!12, rounded corners=1pt,
+            font=\footnotesize\ttfamily, inner sep=2pt},
+            rule/.style={anchor=north west, font=\footnotesize, align=left, text width=4.6cm,
+            execute at begin node={\hyphenpenalty=10000}},
+            legend/.style={anchor=west, font=\footnotesize, align=left},
+        ]
+
+        % ============================================================ 1. Architectural style
+        \draw[panel=gray!70!black, dashed] (0,6.2) rectangle (11.3,10.0);
+        \node[ptitle, text=black!75] at (0.15,9.95) {Architectural style: \emph{client-server}};
+        \node[psub] at (0.15,9.45) {a reusable \emph{template}: roles + rules, no concrete machines};
+
+        \node[role] (cl) at (1.45,7.7) {Client};
+        \node[role] (sv) at (5.2,7.7) {Server};
+        \draw[absconn] ($(cl.east)+(0,0.15)$) -- ($(sv.west)+(0,0.15)$)
+        node[midway, above, font=\footnotesize, text=violet!60!black] {request};
+        \draw[absconn] ($(sv.west)+(0,-0.15)$) -- ($(cl.east)+(0,-0.15)$)
+        node[midway, below, font=\footnotesize, text=violet!60!black] {response};
+        \node[font=\footnotesize, text=black!65] at ($(cl.south)+(0,-0.3)$) {many};
+        \node[font=\footnotesize, text=black!65] at ($(sv.south)+(0,-0.3)$) {one (or a few)};
+
+        \node[rule] at (6.55,9.05) {%
+            \textbf{Rules of the style}\\[1pt]
+            $\bullet$ the client always starts\\
+            $\bullet$ the server waits and replies\\
+        $\bullet$ the server offers a fixed API};
+
+        % ============================================================ instantiation arrow
+        \draw[-{Stealth[length=3.5mm, width=4mm]}, line width=3pt, black!45]
+        (5.65,6.15) -- (5.65,5.45);
+        \node[anchor=west, font=\footnotesize, align=left, text=black!70] at (5.95,5.8)
+        {\textbf{applied to a real system:}\\[-1pt]concrete components, connectors, data};
+
+        % ============================================================ 2. Run-time architecture
+        \draw[panel=blue!50!black] (0,0.75) rectangle (11.3,5.4);
+        \node[ptitle, text=blue!50!black] at (0.15,5.35) {Run-time architecture: \emph{online banking}};
+        \node[psub] at (0.15,4.85) {the concrete system \emph{while it is executing}};
+
+        \node[comp] (web) at (1.45,3.65) {Web browser};
+        \node[comp] (app) at (1.45,1.75) {Mobile app};
+        \node[comp] (srv) at (5.65,2.7)  {Bank server};
+        \node[db]   (dbs) at (9.9,2.7) {Accounts\\DB};
+
+        \draw[conn, <->] (web.east) -- (srv.165)
+        node[pos=0.5, below, sloped, font=\footnotesize, text=violet!60!black] {HTTPS};
+        \draw[conn, <->] (app.east) -- (srv.195)
+        node[pos=0.5, above, sloped, font=\footnotesize, text=violet!60!black] {HTTPS};
+        \draw[conn, <->] (srv.east) -- (dbs.west)
+        node[midway, above, font=\footnotesize, text=violet!60!black] {SQL};
+
+        \node[data, anchor=south] at (3.95,3.62) {GET /balance};
+        \node[data, anchor=north] at (4.35,1.82) {\{"balance":120\}};
+        \node[data, anchor=north] at ($(srv.east)!0.5!(dbs.west)+(0,-0.15)$) {SELECT \dots};
+
+        % plays the role of ...
+        \node[font=\footnotesize\itshape, text=blue!50!black] at ($(web.north)+(0,0.25)$) {client};
+        \node[font=\footnotesize\itshape, text=blue!50!black] at ($(app.south)+(0,-0.25)$) {client};
+        \node[font=\footnotesize\itshape, text=blue!50!black] at ($(srv.north)+(0,0.25)$) {server};
+        \node[font=\footnotesize\itshape, text=blue!50!black]
+        at ($(dbs.north)+(0,0.25)$) {data store};
+
+        % legend: the three fundamental elements
+        \node[comp, minimum width=0.6cm, minimum height=0.4cm] at (0.4,0.25) {};
+        \node[legend] at (0.75,0.25) {Component};
+        \draw[conn, <->] (2.75,0.25) -- (3.35,0.25);
+        \node[legend] at (3.4,0.25) {Connector};
+        \node[data, minimum width=0.6cm, minimum height=0.35cm] at (5.55,0.25) {};
+        \node[legend] at (5.9,0.25) {Exchanged data};
+        \node[role, minimum width=0.6cm, minimum height=0.4cm] at (8.8,0.25) {};
+        \node[legend] at (9.15,0.25) {Role (style)};
+    \end{tikzpicture}
+    \caption{Architectural style vs.\ run-time architecture.}
+    \label{fig:runtime-architecture-vs-style}
+\end{figure}
+
+\highspace
 \begin{examplebox}[: Run-time Architecture]
     For example, consider an e-commerce platform where a browser displays the website, a backend processes orders, and a database stores products and customer information. The run-time architecture describes their roles, relationships, and communication mechanisms.
+
+    \highspace
+    The following figure shows the run-time architecture of an e-commerce platform. While the system executes, \emph{components} (browser, backend, database) interact through \emph{connectors} (HTTP messages, a database protocol) and exchange \emph{data} (requests, responses, queries, rows).
     \begin{center}
         \tikzsetnextfilename{runtime-architecture-styles}
         \tikzwidth{\textwidth}
@@ -96,7 +203,6 @@ Rather than designing every distributed system from scratch, we can \hl{adopt we
             $\rightarrow$ how communication is supported};
         \end{tikzpicture}
     \end{center}
-    The figure shows the run-time architecture of an e-commerce platform. While the system executes, \emph{components} (browser, backend, database) interact through \emph{connectors} (HTTP messages, a database protocol) and exchange \emph{data} (requests, responses, queries, rows).
 \end{examplebox}
 
 \highspace
@@ -177,37 +283,128 @@ Host: www.example.com
 \end{lstlisting}
     The server processes the request and returns an HTTP response containing the requested resource representation. But the browser does not need to know how the server obtains product information. It only needs to understand the exposed communication interface (API). This is an important architectural principle: \hl{service consumers and service provides have a \textbf{clear separation of responsibilities}.}
 \end{examplebox}
-\noindent
-\textcolor{Green3}{\faIcon{check} \textbf{Strengths}} \textbf{and} \textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{Limitations}}. Client-server offers a \textbf{clear separation of roles}, \textbf{centralized management} of services and data, and \textbf{well-defined interfaces}. However, centralization may also introduce:
+
+\highspace
+\textcolor{Green3}{\faIcon{check} \textbf{Strengths}} \textbf{and} \textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{Limitations}}. Client-server offers a:
 \begin{itemize}
-    \item \textbf{Performance bottlenecks}: a server may become overloaded when too many clients issue requests.
-    \item \textbf{Single points of failure}: if a required server fails, its service may become unavailable.
-    \item \textbf{Scalability constraints}: additional users may require more server capacity.
+    \item[\textcolor{Green3}{\faIcon{check}}] \textbf{Clear separation of roles}.
+    \item[\textcolor{Green3}{\faIcon{check}}] \textbf{Centralized management} of services and data.
+    \item[\textcolor{Green3}{\faIcon{check}}] \textbf{Well-defined interfaces}.
+\end{itemize}
+However, centralization may also introduce:
+\begin{itemize}
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Performance bottlenecks}: a server may become overloaded when too many clients issue requests.
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Single points of failure}: if a required server fails, its service may become unavailable.
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Scalability constraints}: additional users may require more server capacity.
 \end{itemize}
 Fortunately, these limitations can be mitigated through \textbf{replication}, \textbf{load balancing}, \textbf{caching}, and other techniques.
 
 \highspace
 Finally, \emph{client} and \emph{server} are \textbf{roles, not machines}. A single component can act as a server for one client and as a client for another server. This brings us to the concept of \textbf{multi-tier architectures}, which are extensions of the client-server model.
 
-\highspace
+\newpage
+
 \begin{flushleft}
     \textcolor{Green3}{\faIcon{layer-group} \textbf{Separation of Application Responsibilities}}
 \end{flushleft}
-Before discussing tiers, we need to distinguish rapidly three fundamental \textbf{classes of functionality} within an application:
+\hl{A distributed application performs different kinds of work, and we must decide which components are responsible for each kind.} The important distinction is:
 \begin{itemize}
-    \item \important{Presentation}: the \emph{user interface} and \emph{interaction logic}, which is responsible for displaying information and capturing user input.
-    \item \important{Business Logic}: the \emph{application services}, which process requests, enforce business rules, and coordinate operations.
-    \item \important{Storage}: the \emph{data services}, which store, retrieve, and manage persistent data.
+    \item \textbf{Responsibilities} describe \emph{\textbf{what} work must be done}.
+    \item \textbf{Tiers} describe \emph{\textbf{where} that work is performed}.
 \end{itemize}
-\begin{examplebox}[: Application Responsibilities]
-    For example, consider an online banking application.
-    \begin{itemize}
-        \item The user interface displays the account balance and transfer form.
-        \item The applications services check whether a transfer is permitted and process the transaction.
-        \item The data services store account information and transaction history in a database.
-    \end{itemize}
-    These are \textbf{logical responsibilities}, they do not necessarily need to execute on separate machines. \hl{How we distribute these responsibilities determines the \textbf{tiered architecture} of the system.}
-\end{examplebox}
+For example, consider an online banking application. It needs to display our account balance, calculate whether a transfer is allowed, and store account information. These are three different responsibilities, even if a single application initially performs all three.
+
+\highspace
+The \textbf{3 responsibilities} are:
+\begin{itemize}
+    \item \important{User interface services (\emph{presentation})}. \hl{Display information and collect user input.} For example, show an account balance and provide a Transfer \euro{}50 button.
+    \item \important{Application services (\emph{business logic})}. \hl{Execute the application's rules.} For example, check that the sender has sufficient funds and that the transfer is permitted.
+    \item \important{Storage services (\emph{data management})}. \hl{Retrieve and persist information.} For example, read account balances and record a completed transaction.
+\end{itemize}
+These are \textbf{logical responsibilities}. They do not automatically require three separate machines.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{application-responsibilities}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            resp/.style={draw=#1!70!black, thick, rounded corners=2pt, fill=#1!15,
+            minimum width=5.6cm, minimum height=1.25cm},
+            rtitle/.style={anchor=north west, font=\small\bfseries},
+            rex/.style={anchor=north west, font=\footnotesize, text=black!75,
+            text width=5.3cm, align=left},
+            ptitle/.style={anchor=south west, font=\small\bfseries, text=black!75},
+            host/.style={draw=black!65, thick, rounded corners=2pt, fill=none,
+            inner sep=2pt},
+            chip/.style={draw=#1!70!black, fill=#1!20, rounded corners=1pt,
+                minimum width=0.55cm, minimum height=0.5cm, font=\footnotesize\bfseries,
+            inner sep=0pt},
+            link/.style={<->, thick, violet!60!black},
+            cfg/.style={anchor=east, font=\footnotesize\bfseries, text=black!75},
+        ]
+
+        % ================================================ left: one application, three classes
+        \node[ptitle] at (0,4.85) {Three responsibilities};
+        \node[resp=orange] (p) at (2.8,4.05) {};
+        \node[rtitle, text=orange!50!black] at ($(p.north west)+(0.1,-0.05)$)
+        {P \quad Presentation};
+        \node[rex] at ($(p.north west)+(0.1,-0.5)$) {shows the balance and the transfer form};
+        \node[resp=green] (b) at (2.8,2.3) {};
+        \node[rtitle, text=green!35!black] at ($(b.north west)+(0.1,-0.05)$)
+        {B \quad Business logic};
+        \node[rex] at ($(b.north west)+(0.1,-0.5)$) {is the transfer allowed? process it};
+        \node[resp=blue] (s) at (2.8,0.55) {};
+        \node[rtitle, text=blue!50!black] at ($(s.north west)+(0.1,-0.05)$)
+        {S \quad Storage};
+        \node[rex] at ($(s.north west)+(0.1,-0.5)$) {accounts and transaction history};
+        % each responsibility uses the one below it
+        \draw[->, thick, black!60] (p.south) -- (b.north)
+        node[midway, right, font=\footnotesize\itshape, text=black!60] {uses};
+        \draw[->, thick, black!60] (b.south) -- (s.north)
+        node[midway, right, font=\footnotesize\itshape, text=black!60] {uses};
+
+        % ================================================ right: how to distribute them
+        \node[ptitle] at (6.3,4.85) {Distributed on machines $\Rightarrow$ tiers};
+        % 1 tier: everything on one machine
+        \node[cfg] at (7.6,4.05) {1 tier};
+        \node[chip=orange] (a1) at (8.05,4.05) {P};
+        \node[chip=green, right=1pt of a1] (a2) {B};
+        \node[chip=blue, right=1pt of a2] (a3) {S};
+        \node[host, fit=(a1)(a3)] {};
+        % 2 tiers: fat client + database server
+        \node[cfg] at (7.6,2.3) {2 tiers};
+        \node[chip=orange] (b1) at (8.05,2.3) {P};
+        \node[chip=green, right=1pt of b1] (b2) {B};
+        \node[host, fit=(b1)(b2)] (hb1) {};
+        \node[chip=blue] (b3) at (10.75,2.3) {S};
+        \node[host, fit=(b3)] (hb2) {};
+        \draw[link] (hb1.east) -- (hb2.west);
+        % 3 tiers: one machine (group) per responsibility
+        \node[cfg] at (7.6,0.55) {3 tiers};
+        \node[chip=orange] (c1) at (8.05,0.55) {P};
+        \node[host, fit=(c1)] (hc1) {};
+        \node[chip=green] (c2) at (9.4,0.55) {B};
+        \node[host, fit=(c2)] (hc2) {};
+        \node[chip=blue] (c3) at (10.75,0.55) {S};
+        \node[host, fit=(c3)] (hc3) {};
+        \draw[link] (hc1.east) -- (hc2.west);
+        \draw[link] (hc2.east) -- (hc3.west);
+        \foreach \y/\t in {4.05/{e.g.\ a standalone desktop app},
+            2.3/{fat client + database server},
+        0.55/{thin client + app server + database}}
+        \node[anchor=north, font=\footnotesize\itshape, text=black!65] at (9.4,\y-0.38) {\t};
+        % legend
+        \node[host, minimum width=0.45cm, minimum height=0.35cm] at (7.85,-0.65) {};
+        \node[anchor=west, font=\footnotesize] at (8.1,-0.65) {= one machine (tier)};
+        \node[anchor=west, font=\footnotesize, text=black!65] at (0,-0.65)
+        {logical responsibilities, not machines};
+    \end{tikzpicture}
+    \caption{\textbf{Presentation, business logic and storage} are logical
+        responsibilities of every application (left). How they are distributed over
+    machines defines the \emph{tiered} architecture (right).}
+    \label{fig:application-responsibilities}
+\end{figure}
 
 \newpage
 
@@ -379,14 +576,120 @@ Therefore, client-server roles are relative to a particular interaction. A compo
 \textcolor{Red2}{\faIcon{times-circle}} However, there is a \textbf{trade-off}: introducing more tiers also introduces \textbf{additional network communication}, \textbf{deployment complexity}, and \textbf{potential failures}.
 
 \highspace
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{three-tier-advantages}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\footnotesize,
+            >={Stealth[length=1.8mm]},
+            panel/.style={draw=black!45, thick, rounded corners=3pt, fill=black!2},
+            ptitle/.style={anchor=north west, font=\small\bfseries},
+            note/.style={font=\footnotesize\itshape, text=black!65, align=center},
+            cli/.style={draw=orange!70!black, fill=orange!15, thick, rounded corners=1.5pt,
+            minimum width=1.05cm, minimum height=0.5cm, font=\footnotesize},
+            app/.style={draw=green!40!black, fill=green!15, thick, rounded corners=1.5pt,
+            minimum width=1.5cm, minimum height=0.6cm, font=\footnotesize, align=center},
+            db/.style={cylinder, shape border rotate=90, aspect=0.25, draw=blue!50!black,
+                fill=blue!12, thick, minimum width=1.0cm, minimum height=0.8cm,
+            font=\footnotesize},
+            conn/.style={<->, thick, violet!60!black},
+            ok/.style={text=green!40!black},
+        ]
+        \def\pw{5.55}\def\ph{3.75}
+
+        % =========================================== 1. Centralized business logic
+        \begin{scope}[shift={(0,4.0)}]
+            \draw[panel] (0,0) rectangle (\pw,\ph);
+            \node[ptitle] at (0.1,\ph-0.05) {{\color{green!40!black}\checkmark}\ 1. Centralized logic};
+            \foreach \y [count=\i] in {2.55,1.75,0.95}
+            \node[cli] (c\i) at (0.85,\y) {UI};
+            \node[app] (a) at (3.05,1.75) {App server\\[-1pt]\textbf{rules v2}};
+            \foreach \i/\an in {1/160, 2/180, 3/200} \draw[conn] (c\i.east) -- (a.\an);
+            \node[font=\footnotesize, text=red!60!black, fill=yellow!40, inner sep=1.5pt,
+            rounded corners=1pt] at ($(a.north)+(0,0.55)$) {update here, once};
+            \node[db, minimum width=0.85cm, minimum height=0.7cm] (d) at (5.0,1.75) {DB};
+            \draw[conn] (a.east) -- (d.west);
+            \node[note] at (2.5,0.32) {clients are not redeployed};
+        \end{scope}
+
+        % =========================================== 2. Independent scaling
+        \begin{scope}[shift={(5.75,4.0)}]
+            \draw[panel] (0,0) rectangle (\pw,\ph);
+            \node[ptitle] at (0.1,\ph-0.05) {{\color{green!40!black}\checkmark}\ 2. Independent scaling};
+            \node[cli] (c) at (0.75,1.75) {UI};
+            \node[app] (a3) at (2.85,2.6) {App 1};
+            \node[app] (a2) at (2.85,1.75) {App 2};
+            \node[app, dashed] (a1) at (2.85,0.9) {+ App 3};
+            \node[db] (d) at (5.0,1.75) {DB};
+            \foreach \i/\ca/\da in {3/25/155, 2/0/180, 1/-25/205} {
+                \draw[conn] (c.\ca) -- (a\i.west);
+                \draw[conn] (a\i.east) -- (d.\da);
+            }
+            \node[note, anchor=north] at (2.85,0.55) {more app servers};
+            \node[note, anchor=north] at (4.95,1.25) {one DB};
+        \end{scope}
+
+        % =========================================== 3. Security and encapsulation
+        \begin{scope}[shift={(0,0)}]
+            \draw[panel] (0,0) rectangle (\pw,\ph);
+            \node[ptitle] at (0.1,\ph-0.05) {{\color{green!40!black}\checkmark}\ 3. Security, encapsulation};
+            \node[cli] (c) at (0.75,1.55) {UI};
+            \node[app] (a) at (2.75,1.55) {App server\\[-1pt]\textbf{checks access}};
+            \node[db] (d) at (4.85,1.55) {DB};
+            \draw[conn] (c.east) -- (a.west);
+            \draw[conn] (a.east) -- (d.west);
+            \draw[->, thick, dashed, red!60!black, rounded corners=8pt]
+            (c.north) -- ++(0,0.85) -| (d.north)
+            node[pos=0.25, above, font=\footnotesize, text=red!60!black] {direct DB access};
+            \node[font=\Large, text=red!70!black] at (4.3,2.65) {$\times$};
+            \node[note] at (2.75,0.45) {only the app server talks to the DB};
+        \end{scope}
+
+        % =========================================== 4. Maintainability
+        \begin{scope}[shift={(5.75,0)}]
+            \draw[panel] (0,0) rectangle (\pw,\ph);
+            \node[ptitle] at (0.1,\ph-0.05) {{\color{green!40!black}\checkmark}\ 4. Maintainability};
+            \node[cli, minimum width=1.35cm, minimum height=1.25cm, align=center]
+            (p) at (0.85,1.75) {User\\interface};
+            \node[app, minimum width=1.3cm, minimum height=1.25cm]
+            (b) at (2.775,1.75) {Business\\logic};
+            \node[db, minimum width=1.2cm, minimum height=1.25cm, align=center]
+            (s) at (4.7,1.75) {Data};
+            % interfaces between the tiers
+            \foreach \l/\r in {p/b, b/s} {
+                \draw[very thick, violet!60!black] ($(\l.east)!0.5!(\r.west)+(0,-0.55)$)
+                -- ++(0,1.1);
+            }
+            \node[font=\footnotesize, text=violet!60!black] at ($(p.east)!0.5!(b.west)+(0,0.8)$) {API};
+            \node[font=\footnotesize, text=violet!60!black] at ($(b.east)!0.5!(s.west)+(0,0.8)$) {API};
+            \node[note] at (2.775,0.45) {each part evolves on its own};
+        \end{scope}
+
+        % =========================================== trade-off
+        \node[draw=red!60!black, thick, fill=red!4, rounded corners=3pt, anchor=north,
+            text width=11.0cm, align=center, inner sep=4pt, font=\footnotesize,
+        execute at begin node={\hyphenpenalty=10000}]
+        at (5.65,-0.2) {%
+            {\color{red!60!black}\textbf{Trade-off:}} more network hops,
+        more deployment complexity, more components that can fail};
+    \end{tikzpicture}
+    \caption{\textbf{Why add a tier?} The four main advantages of moving the business
+    logic to its own application server, and the price to pay.}
+    \label{fig:three-tier-advantages}
+\end{figure}
+
+\newpage
+
 \begin{flushleft}
     \textcolor{Green3}{\faIcon{cubes} \textbf{From Three-Tier to N-Tier Architecture}}
 \end{flushleft}
-A \textbf{three-tier} architecture may \textbf{still be insufficient} for large or complex distributed applications. For example, one application server could become responsible for authentication, payments, inventory, recommendations, and reporting. We might want to decompose this infrastructure into additional tiers. An \definition{N-Tier Architecture} extends the idea of distributing application responsibilities across multiple execution tiers.
+A \textbf{three-tier} architecture may \textbf{still be insufficient} for large or complex distributed applications. We might want to decompose this infrastructure into additional tiers. An \definition{N-Tier Architecture} extends the idea of \hl{distributing application responsibilities across multiple execution tiers.}
 
 \begin{figure}[H]
     \centering
     \tikzsetnextfilename{n-tier-architecture}
+    \tikzwidth{0.94\linewidth}
     \begin{tikzpicture}[
             font=\normalsize,
             >={Stealth[length=2mm]},
@@ -452,27 +755,19 @@ A \textbf{three-tier} architecture may \textbf{still be insufficient} for large 
         \draw[conn] (8.8,3.18) -- (9.45,3.18);
         \draw[conn] (8.8,1.93) -- (9.45,2.6);
 
-        % Tiers are not servers
-        \node[font=\footnotesize, align=center] at (5.7,0.55)
-        {\textbf{4 tiers $\neq$ 4 servers}: a tier is a logical layer of responsibility;\\
-        Tier 3 alone runs on several replicated backend instances};
         \draw[->, thick, black!50] (0.3,6.75) -- (11.1,6.75)
         node[midway, fill=white, font=\footnotesize\itshape, text=black!60] {requests flow from left to right};
     \end{tikzpicture}
-    \caption{N-tier architecture with four tiers: presentation (web and mobile
-        clients), a web/API tier (routing, API handling, auth checks), an application
-        tier (orders, payments, inventory) replicated behind a load balancer, and the
-    data tier. The number of tiers is not the number of servers.}
+    \caption{N-tier architecture with four tiers: presentation, web/API, an
+    application tier replicated behind a load balancer, and data.}
     \label{fig:n-tier-architecture}
 \end{figure}
-
-\newpage
 
 \begin{examplebox}[: N-Tier Architecture]
     Consider a simplified online store:
     \begin{center}
         \tikzsetnextfilename{online-store-four-tiers}
-        \tikzwidth{\textwidth}
+        \tikzwidth{0.95\textwidth}
         \begin{tikzpicture}[
                 font=\normalsize,
                 >={Stealth[length=2mm]},
@@ -563,13 +858,12 @@ A \textbf{three-tier} architecture may \textbf{still be insufficient} for large 
     The main idea is to \hl{decompose the system into smaller responsibilities that can be deployed, managed, and scaled more \textbf{independently}.} This can improve modularity, maintainability, scalability, and operational flexibility. However, adding tiers is not automatically beneficial. More tiers also mean more remote calls, latency, failure points, and coordination requirements.
 \end{examplebox}
 
-\highspace
+\noindent
 \textcolor{DarkOrange3}{\faIcon{exclamation-triangle} \textbf{Tiers vs. Components.}} A \textbf{tier} is \textbf{not} necessarily a \textbf{single server or machine}. For example, the \emph{application tier} might contain five replicated backend instances behind a load balancer. So:
 \begin{equation*}
     \text{Number of Tiers} \neq \text{Number of Servers}
 \end{equation*}
 
-\highspace
 \begin{flushleft}
     \textcolor{Green3}{\faIcon{balance-scale} \textbf{Comparing the Architectures}}
 \end{flushleft}

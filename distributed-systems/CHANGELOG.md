@@ -18,6 +18,11 @@
     - explain naming, security, and failure handling through practical examples and their relationship to distribution transparency
     - improve diagram sizing, figure references, captions, and example box titles
   - add `Client-Server and Multi-Tier Architectures`
+    - add an online-banking figure comparing an architectural style with a run-time architecture
+    - rewrite the separation of application responsibilities, distinguishing them from tiers, and add a figure mapping presentation, business logic, and storage onto one, two, and three tiers
+    - add a figure on the advantages and trade-offs of the three-tier architecture
+    - present the client-server strengths and limitations as lists
+    - streamline the N-tier introduction, figure, and caption, and adjust diagram sizing and page layout
   - add `Service-Oriented Architecture (SOA)`
 - reformat the LaTeX sources and rebuild the notes PDF
 

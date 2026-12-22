@@ -24,6 +24,10 @@
     - present the client-server strengths and limitations as lists
     - streamline the N-tier introduction, figure, and caption, and adjust diagram sizing and page layout
   - add `Service-Oriented Architecture (SOA)`
+    - add a figure on loose coupling, showing a service implementation replaced behind a stable public contract
+    - add a figure on service discovery, showing a consumer switching to a compatible provider and what SOA does not guarantee
+    - redesign the WSDL, SOAP, and UDDI figure around the question each standard answers for the consumer
+    - streamline the service discovery benefits and adjust the page layout
 - reformat the LaTeX sources and rebuild the notes PDF
 
 ---------------------

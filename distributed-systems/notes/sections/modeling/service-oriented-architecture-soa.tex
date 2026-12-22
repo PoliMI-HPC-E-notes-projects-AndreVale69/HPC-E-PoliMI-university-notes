@@ -42,7 +42,9 @@ PaymentService
     \end{itemize}
 \end{examplebox}
 
-\highspace
+\newpage
+
+\noindent
 In general, external applications only need to understand the service's \textbf{public contract}, which specifies the available operations and how to invoke them. This is an \hl{application of \emph{information hiding}}, a principle that we will encounter again when discussing \emph{distributed objects}.
 
 \highspace
@@ -54,6 +56,51 @@ However, \emph{loose coupling} does not mean \textbf{no coupling at all}. Servic
 
 \highspace
 In summary, ``\emph{\textbf{loose coupling}}'' in SOA means that \hl{services have \textbf{minimal dependencies on each other},} so one service can change \textbf{independently} without requiring changes to its consumers. It does \textbf{not} mean zero dependencies, as services still rely on each other's public contracts and availability.
+
+\highspace
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{soa-loose-coupling}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            cons/.style={draw=blue!50!black, fill=blue!8, thick, rounded corners=2pt,
+            minimum width=2.6cm, minimum height=0.95cm, align=center},
+            impl/.style={thick, rounded corners=3pt, minimum width=3.6cm,
+            minimum height=1.75cm, align=center},
+            side/.style={anchor=west, font=\footnotesize\itshape, align=left},
+        ]
+        % consumers: never touched
+        \foreach \x/\n/\t in {1.3/1/{E-commerce\\platform}, 4.45/2/{Mobile\\app},
+        7.6/3/{Subscription\\system}} {
+            \node[cons] (c\n) at (\x,4.75) {\t};
+            \draw[<->, thick, blue!50!black] (c\n.south) -- (\x,3.55);
+        }
+        % the contract: the only thing both sides share
+        \draw[draw=violet!60!black, very thick, fill=violet!15, rounded corners=2pt]
+        (0,2.5) rectangle (8.9,3.5);
+        \node[align=center] at (4.45,3.0) {\textbf{Public contract of the payment service}\\
+        {\footnotesize\ttfamily authorizePayment() \ capturePayment() \ refundPayment()}};
+        % the implementation: replaced behind the contract
+        \node[impl, draw=black!45, dashed, fill=black!3, text=black!60] (v1) at (1.8,0.9)
+        {\textbf{Version 1}\\Java code\\MySQL database};
+        \node[impl, draw=green!40!black, fill=green!10] (v2) at (7.1,0.9)
+        {\textbf{Version 2}\\Python code\\MongoDB database};
+        \draw[->, line width=1.6pt, orange!80!black] (v1.east) -- (v2.west)
+        node[midway, above, font=\footnotesize] {replaced by};
+        \draw[thick, dashed, black!45] (v1.north) -- (1.8,2.5);
+        \draw[<->, thick, green!40!black] (v2.north) -- (7.1,2.5);
+        % what changes and what does not
+        \node[side, text=blue!50!black]   at (9.1,4.75) {consumers:\\\textbf{unchanged}};
+        \node[side, text=violet!60!black] at (9.1,3.0)  {contract:\\\textbf{stable}};
+        \node[side, text=orange!70!black] at (9.1,0.9)  {implementation:\\\textbf{free to change}};
+    \end{tikzpicture}
+    \caption{\textbf{Loose coupling in SOA.} The consumers depend only on the public
+        contract, so the implementation behind it can be replaced without modifying them.
+    They still need the contract to stay stable and the service to be available.}
+    \label{fig:soa-loose-coupling}
+\end{figure}
 
 \newpage
 
@@ -297,11 +344,70 @@ Endpoint: https://currency.example.com/service
 \end{enumerate}
 \textcolor{Green3}{\faIcon{question-circle} \textbf{Why is this useful?}} Suppose the original currency-conversion provider becomes \textbf{unavailable} or is \textbf{replaced} by a different implementation.
 \begin{itemize}
-    \item[\textcolor{Green3}{\faIcon{check}}] A \textbf{discovery mechanism} can help consumers find an alternative provider exposing a compatible service contract.
-    \item[\textcolor{Green3}{\faIcon{check}}] This supports \textbf{flexibility} and \textbf{reduces dependence on specific implementations}.
+    \item[\textcolor{Green3}{\faIcon{check}}] A \textbf{discovery mechanism} can help consumers find a compatible alternative, which \textbf{reduces dependence on specific implementations}.
     \item[\textcolor{Red2}{\faIcon{times}}] However, SOA doesn't automatically provide \textbf{fault tolerance} or \textbf{guarantee} that an \textbf{equivalent provider exists}.
 \end{itemize}
 Service discovery can contribute to \textbf{location transparency} (\autopageref{item:location-transparency}), a consumer can identify a service logically without embedding the physical location of its implementation. SOA also promotes \textbf{interoperability} (\autopageref{item:interoperability}) and \textbf{modularity} by exposing standardized service contracts.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{soa-discovery-replacement}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\footnotesize,
+            >={Stealth[length=2mm]},
+            comp/.style={draw=#1, thick, fill=#1!10, rounded corners=3pt, align=center},
+            contract/.style={draw=violet!60!black, thick, fill=violet!20, inner sep=0pt,
+            minimum width=1.3cm, minimum height=0.42cm, rotate=90},
+            step/.style={circle, draw=#1, fill=white, text=#1, font=\footnotesize\bfseries,
+            inner sep=0pt, minimum size=0.4cm},
+            flow/.style={->, very thick, #1},
+        ]
+        \node[comp=blue!50!black, minimum width=2.7cm, minimum height=1.4cm] (c) at (1.35,1.55)
+        {{\small\textbf{Consumer}}\\needs \texttt{convert()}};
+        \node[comp=orange!70!black, minimum width=3.2cm, minimum height=1.2cm] (b) at (5.2,4.2)
+        {{\small\textbf{Service broker}}\\registry of services};
+        % the original provider is gone, a compatible one takes its place
+        \node[comp=black, draw=black!50, fill=black!4, dashed, text=black!60, minimum width=2.6cm, minimum height=1.3cm]
+        (pa) at (10.0,2.6) {{\small\textbf{Provider A}}\\unavailable};
+        \node[comp=green!40!black, minimum width=2.6cm, minimum height=1.3cm]
+        (pb) at (10.0,0.65) {{\small\textbf{Provider B}}\\available};
+        \node[contract, draw=black!50, fill=black!8, text=black!60] (ka) at (8.49,2.6) {contract};
+        \node[contract] (kb) at (8.49,0.65) {contract};
+        \draw[<->, thick, violet!60!black] (ka.west) -- (kb.east)
+        node[midway, right=2pt, font=\footnotesize\itshape] {same contract};
+
+        % 1. the usual provider does not answer
+        \draw[flow=red!60!black, dashed] ([yshift=3mm]c.east) -- (ka.north)
+        node[pos=0.12, step=red!60!black] {1}
+        node[pos=0.5, above=1pt, sloped, text=red!60!black] {no answer}
+        node[pos=0.88, font=\Large, text=red!70!black, inner sep=0pt] {$\times$};
+        % 2-3. discovery
+        \draw[flow=blue!50!black] (0.6,2.25) |- (3.6,4.5)
+        node[pos=0.25, step=blue!50!black] {2}
+        node[pos=0.75, above] {who offers \texttt{convert()}?};
+        \draw[flow=orange!70!black] (3.6,3.9) -| (1.55,2.25)
+        node[pos=0.75, step=orange!70!black] {3}
+        node[pos=0.25, below, text=orange!70!black] {endpoint of B};
+        % trade-off: what SOA does not provide automatically
+        \node[comp=red!60!black, minimum width=4.6cm, minimum height=0.85cm] (ft) at (2.42,0.0)
+        {\textbf{\color{red!60!black}$\times$ No automatic fault tolerance:}\\
+        the consumer must switch to B itself};
+        \draw[thick, red!60!black] (1.35,0.85) -- (1.35,0.425);
+        \node[comp=red!60!black, minimum width=3.3cm, minimum height=1.2cm] (no) at (9.65,4.2)
+        {\textbf{\color{red!60!black}$\times$ No guarantee:}\\an equivalent provider\\may not exist};
+        \draw[flow=red!60!black, dashed] (b.east) -- (no.west)
+        node[midway, above, text=red!60!black] {if none};
+        % 4. same call, new provider
+        \draw[flow=green!40!black] ([yshift=-3mm]c.east) -- (kb.north)
+        node[pos=0.12, step=green!40!black] {4}
+        node[pos=0.55, below=1pt, sloped, text=green!35!black] {same call, new provider};
+    \end{tikzpicture}
+    \caption{\textbf{Why service discovery is useful.} When provider A disappears, the consumer
+        discovers provider B and invokes it through the same contract. \textbf{Trade-off}
+    (in red): what SOA does not provide by itself.}
+    \label{fig:soa-discovery-replacement}
+\end{figure}
 
 \newpage
 \begin{flushleft}
@@ -485,86 +591,48 @@ Output:
     \centering
     \tikzsetnextfilename{traditional-web-services}
     \begin{tikzpicture}[
-            font=\normalsize,
+            font=\small,
             >={Stealth[length=2mm]},
-            panel/.style={draw=#1, thick, rounded corners=3pt, fill=#1!4},
-            headbar/.style={fill=#1!18, rounded corners=2pt},
-            acr/.style={font=\large\bfseries, text=#1},
-            verb/.style={draw=#1, fill=white, rounded corners=6pt, font=\footnotesize\bfseries,
-            text=#1, inner xsep=4pt, inner ysep=2pt, text height=1.6ex, text depth=0.3ex},
-            expand/.style={font=\footnotesize\itshape, text=black!75, align=center},
-            idea/.style={font=\footnotesize, align=center, text width=3.3cm,
-            execute at begin node={\hyphenpenalty=10000}},
-            code/.style={font=\footnotesize\ttfamily, align=left},
-            part/.style={font=\footnotesize\bfseries, text=teal!60!black, anchor=west},
-            val/.style={font=\footnotesize\ttfamily, anchor=west},
+            ask/.style={draw=blue!50!black, thick, fill=blue!8, rounded corners=7pt, align=center,
+            minimum width=3.3cm, minimum height=1.15cm},
+            std/.style={draw=#1, very thick, fill=#1!10, rounded corners=3pt, align=center,
+            minimum width=3.4cm, minimum height=1.45cm},
+            ans/.style={draw=#1, thick, fill=white, rounded corners=2pt, align=center,
+            minimum width=3.3cm, minimum height=1.15cm},
+            flow/.style={->, very thick, #1},
+            badge/.style={circle, fill=blue!50!black, text=white, font=\footnotesize\bfseries,
+            inner sep=0pt, minimum size=0.42cm},
+            head/.style={font=\small\bfseries, text=black!75, anchor=base},
+            when/.style={font=\footnotesize\itshape, text=black!60, inner sep=2pt},
         ]
-        % ---------- panels and headers
-        \foreach \x/\c/\a/\v/\e in {0/teal!60!black/WSDL/Describe/{Web Services\\Description Language},
-            3.875/violet!60!black/SOAP/Communicate/{Simple Object\\Access Protocol},
-        7.75/orange!70!black/UDDI/Discover/{Universal Description,\\Discovery and Integration}} {
-            \draw[panel=\c] (\x,0) rectangle (\x+3.65,7.45);
-            \fill[headbar=\c] (\x+0.08,5.85) rectangle (\x+3.57,7.37);
-            \node[acr=\c] at (\x+1.825,6.98) {\a};
-            \node[expand] at (\x+1.825,6.28) {\e};
-            \draw[\c, thick] (\x+0.5,6.67) -- (\x+3.15,6.67);
-            \node[verb=\c] at (\x+1.825,5.4) {\v};
+        % column headers
+        \node[head] at (1.65,6.6)  {The consumer asks};
+        \node[head] at (5.7,6.6)   {The standard};
+        \node[head] at (9.75,6.6)  {What it gets back};
+
+        % one row per standard, in the order in which the consumer needs them
+        \foreach \y/\n/\c/\q/\s/\a in {
+            5.4/1/orange!70!black/{Who offers\\a calculator?}/{{\large\textbf{UDDI}}\\a \textbf{registry}\\
+            \footnotesize\itshape like a restaurant guide}/{CalculatorService,\\and where its WSDL is},
+            3.7/2/teal!60!black/{How do I\\call it?}/{{\large\textbf{WSDL}}\\a \textbf{document}\\
+            \footnotesize\itshape like the menu}/{\texttt{add(a, b)}: integers,\\and the endpoint URL},
+            1.35/3/violet!60!black/{Please compute\\\texttt{add(5, 3)}}/{{\large\textbf{SOAP}}\\a \textbf{message}\\
+        \footnotesize\itshape like the order}/{the result: \texttt{8}}} {
+            \node[ask] (q\n) at (1.65,\y) {\q};
+            \node[badge] at (q\n.north west) {\n};
+            \node[std=\c] (s\n) at (5.7,\y) {\color{\c}\s};
+            \node[ans=\c] (a\n) at (9.75,\y) {\a};
+            \draw[flow=blue!50!black] (q\n) -- (s\n);
+            \draw[flow=\c] (s\n) -- (a\n);
         }
-
-        % ---------- WSDL: the contract document, with its four parts
-        \draw[teal!60!black, thick, fill=white]
-        (0.3,1.08) -- (3.35,1.08) -- (3.35,4.3) -- (3.05,4.6) -- (0.3,4.6) -- cycle;
-        \draw[teal!60!black, thick] (3.05,4.6) -- (3.05,4.3) -- (3.35,4.3);
-        \fill[teal!60!black!15] (0.33,4.0) rectangle (3.02,4.57);
-        \node[font=\footnotesize\ttfamily\bfseries, text=teal!60!black] at (1.67,4.29)
-        {calculator.wsdl};
-        \foreach \y/\p/\v in {3.74/types/{a, b, result:\,int},
-            3.03/interface/{add(a, b)},
-            2.32/binding/{SOAP over HTTP},
-        1.61/service/{endpoint URL}} {
-            \node[part] at (0.4,\y) {\p};
-            \node[val] at (0.55,\y-0.31) {\v};
-        }
-        \foreach \y in {3.25,2.54,1.83}
-        \draw[teal!60!black!30] (0.45,\y) -- (3.2,\y);
-
-        % ---------- SOAP: envelope carried by HTTP
-        \draw[black!45, thick, dashed, rounded corners=2pt] (4.05,1.15) rectangle (7.35,4.75);
-        \node[anchor=north west, font=\footnotesize\itshape, text=black!60] at (4.1,4.75)
-        {HTTP transport};
-        \draw[violet!60!black, thick, fill=white, rounded corners=2pt] (4.2,1.3) rectangle (7.2,4.35);
-        \node[anchor=north west, font=\footnotesize\bfseries, text=violet!60!black]
-        at (4.25,4.33) {Envelope};
-        \draw[violet!60!black, dashed, fill=violet!6] (4.35,3.35) rectangle (7.05,3.85);
-        \node[font=\footnotesize, text=violet!60!black] at (5.7,3.6) {Header (optional)};
-        \draw[violet!60!black, fill=violet!12] (4.35,1.45) rectangle (7.05,3.2);
-        \node[anchor=north west, font=\footnotesize\bfseries, text=violet!60!black]
-        at (4.4,3.18) {Body};
-        \node[code, anchor=north west] at (4.75,2.78)
-        {<add>\\[-1pt]\ \ <a>5</a>\\[-1pt]\ \ <b>3</b>\\[-1pt]</add>};
-
-        % ---------- UDDI: the registry (service broker)
-        \node[cylinder, shape border rotate=90, aspect=0.25, draw=orange!70!black, thick,
-            fill=white, minimum width=2.6cm, minimum height=1.3cm, align=center,
-        font=\footnotesize] (reg) at (9.575,3.85) {\textbf{Registry}\\(service broker)};
-        \node[draw=red!60!black, fill=red!8, rounded corners=2pt, font=\footnotesize,
-        minimum width=1.5cm, text height=1.6ex, text depth=0.4ex] (prov) at (8.65,1.6) {provider};
-        \node[draw=blue!50!black, fill=blue!10, rounded corners=2pt, font=\footnotesize,
-        minimum width=1.5cm, text height=1.6ex, text depth=0.4ex] (cons) at (10.5,1.6) {consumer};
-        \draw[->, thick, red!60!black] (prov.north) -- (prov.north |- reg.south)
-        node[midway, fill=orange!4, inner sep=1pt, font=\footnotesize] {publish};
-        \draw[->, thick, blue!50!black] (cons.north) -- (cons.north |- reg.south)
-        node[midway, fill=orange!4, inner sep=1pt, font=\footnotesize] {find};
-
-        % ---------- key ideas
-        \node[idea] at (1.825,0.62) {\emph{what} the service offers and \emph{how} to call it};
-        \node[idea] at (5.7,0.62)   {XML messages carrying requests and responses};
-        \node[idea] at (9.575,0.62) {\emph{which} services exist and \emph{where} to find them};
+        % preparation vs. invocation
+        \draw[dashed, thick, black!40] (0,2.55) -- (11.4,2.55);
+        \node[when, anchor=south west] at (0,2.58) {before the call};
+        \node[when, anchor=north west] at (0,2.52) {the call itself};
     \end{tikzpicture}
-    \caption{\textbf{The three standards of traditional Web Services.} WSDL describes the
-        service contract (types, interface, binding, endpoint), SOAP carries request and response messages (usually over
-        HTTP), and UDDI provides a registry where providers publish and consumers find
-    services.}
+    \caption{\textbf{WSDL, SOAP and UDDI answer different questions.} UDDI is a registry that
+        tells the consumer which services exist, WSDL is a document that explains how to call
+    one of them, and SOAP is the format of the messages exchanged during the call.}
     \label{fig:traditional-web-services}
 \end{figure}
 

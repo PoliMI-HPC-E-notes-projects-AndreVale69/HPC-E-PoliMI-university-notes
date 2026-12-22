@@ -9,6 +9,8 @@
 
 ### v0.2.0
 
+- add `REST Architectural Style`
+  - add `Introduction, motivation and goals of REST`
 - add `Modeling`
   - add `Software Architecture and Middleware`
     - add a Network Operating System example and revise the architecture diagrams to show how middleware builds on the socket API

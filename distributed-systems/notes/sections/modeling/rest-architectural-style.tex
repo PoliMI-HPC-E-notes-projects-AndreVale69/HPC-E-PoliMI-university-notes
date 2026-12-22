@@ -1,0 +1,261 @@
+\subsection{REST Architectural Style}\label{sec:modeling--rest-architectural-style}
+
+In the previous section, we introduced \emph{Service-Oriented Architecture (SOA)}, where distributed applications are built by composing loosely coupled services. We also examined traditional \emph{Web Services}, where consumers invoke operations exposed by service providers, often using SOAP.
+
+\highspace
+Now we examine a \hl{different approach to designing distributed interactions}: \definition{REpresentational State Transfer (REST)}. The fundamental question is: \emph{how can we design a distributed architecture that supports scalability, independent evolution of components, and interactions through a \textbf{common interface}?} REST addresses this question through a \textbf{set of architectural constraints}.
+
+\longline
+
+\subsubsection{Introduction, motivation and goals of REST}\label{sec:modeling--rest-architectural-style--introduction-motivation-and-goals-of-rest}
+
+REST was introduced by Roy Thomas Fielding in his doctoral dissertation\footnote{%
+    A doctoral dissertation (in Italian, \emph{tesi di dottorato}) is a research document written by a PhD student to demonstrate an original contribution to scientific knowledge.
+} in 2000.\cite{fielding2000rest} Fielding was also one of the authors of HTTP/1.1.
+
+\highspace
+REST has two fundamental \textbf{interpretations}:
+\begin{itemize}
+    \item It is an architectural style that \hl{\textbf{describes the principles} underlying the World Wide Web.}
+    \item It is a \textbf{set of principles} that guide \emph{how} Web standards should be used to build distributed applications.
+\end{itemize}
+REST is \textbf{not} a protocol, a programming language, a framework, or a data format. It \hl{defines how distributed components should interact}, rather than prescribing their internal implementation.
+
+\highspace
+Consider an e-commerce application that provides information about products. In traditional SOAP-based Web Services, we might expose application-specific operations such as:
+\begin{lstlisting}
+getProduct(42)
+updateProduct(42, newData)
+deleteProduct(42)
+\end{lstlisting}
+The consumer needs to understand the operations exposed by the service\break provider.
+
+\highspace
+REST introduces a different perspective. Instead of primarily exposing application-specific operations, we \hl{identify \textbf{resources} and interact with them through a \textbf{uniform interface}.}
+
+\newpage
+
+\noindent
+For example, using HTTP:
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{@{} l l @{}}
+        \toprule
+        \textbf{Operation-oriented interface} & \textbf{Resource-oriented interface} \\
+        \midrule
+        \texttt{getProduct(42)}             & \texttt{GET /products/42} \\[.3em]
+        \texttt{updateProduct(42, data)}    & \texttt{PUT /products/42} \\[.3em]
+        \texttt{deleteProduct(42)}          & \texttt{DELETE /products/42} \\[.3em]
+        \texttt{getConsumer(12)}            & \texttt{GET /customers/12} \\[.3em]
+        \texttt{deleteConsumer(12)}         & \texttt{DELETE /customers/12} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\noindent
+Notice that the HTTP methods remain the same even when the resources change. This is the first intuition behind REST: \hl{\textbf{standardize the interaction interface} rather than inventing a different set of operations for every service.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{rest-operation-vs-resource}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            cons/.style={draw=black!60, fill=black!5, thick, rounded corners=2pt,
+            minimum width=2.8cm, minimum height=0.8cm},
+            box/.style={thick, rounded corners=3pt},
+            call/.style={draw=#1, fill=white, rounded corners=2pt, inner sep=3pt,
+            font=\footnotesize\ttfamily, text=#1},
+            op/.style={fill=violet!12, draw=violet!50, rounded corners=2pt,
+            minimum width=4.1cm, minimum height=0.55cm, font=\footnotesize\ttfamily},
+            verb/.style={fill=blue!10, draw=blue!45, rounded corners=2pt,
+            minimum width=1.9cm, minimum height=0.55cm, font=\footnotesize\ttfamily\bfseries},
+            intent/.style={font=\footnotesize\itshape, text=black!60},
+            note/.style={font=\footnotesize, align=center, text width=4.9cm,
+            execute at begin node={\hyphenpenalty=10000}},
+        ]
+        \colorlet{opc}{violet!60!black}
+        \colorlet{rsc}{blue!55!black}
+
+        % ---------------- headers ----------------
+        \node[font=\bfseries, text=opc] at (2.5,8.75) {Operation-oriented};
+        \node[font=\footnotesize, text=opc] at (2.5,8.35) {(SOAP-style Web Service)};
+        \node[font=\bfseries, text=rsc] at (8.9,8.75) {Resource-oriented};
+        \node[font=\footnotesize, text=rsc] at (8.9,8.35) {(REST)};
+        \draw[black!25, dashed] (5.7,8.9) -- (5.7,0.35);
+
+        % ---------------- consumers ----------------
+        \node[cons] (cL) at (2.5,7.45) {Consumer};
+        \node[cons] (cR) at (8.9,7.45) {Consumer};
+
+        % ---------------- left: service with its own operations ----------------
+        \draw[box, draw=opc, fill=violet!3] (0.2,2.75) rectangle (4.8,6.05);
+        \node[font=\bfseries, text=opc] at (2.5,5.7) {ProductService};
+        \node[font=\footnotesize\itshape, text=black!60] at (2.5,5.25)
+        {provider-specific operations};
+        \node[op] (o1) at (2.5,4.55) {getProduct(id)};
+        \node[op] (o2) at (2.5,3.85) {updateProduct(id,data)};
+        \node[op] (o3) at (2.5,3.15) {deleteProduct(id)};
+        \draw[->, thick, opc] (cL.south) -- (2.5,6.05);
+        \node[call=opc] at (2.5,6.55) {getProduct(42)};
+
+        % ---------------- right: resource + uniform interface ----------------
+        \draw[box, draw=rsc, fill=blue!3] (6.6,2.75) rectangle (11.2,6.05);
+        \node[font=\bfseries, text=rsc] at (8.9,5.7) {Product resource};
+        \node[draw=rsc, fill=blue!12, rounded corners=2pt, font=\footnotesize\ttfamily,
+        minimum width=3.4cm, minimum height=0.55cm] at (8.9,5.2) {/products/42};
+        \node[verb] (v1) at (8.9,4.55) {GET};
+        \node[verb] (v2) at (8.9,3.85) {PUT};
+        \node[verb] (v3) at (8.9,3.15) {DELETE};
+        \draw[->, thick, rsc] (cR.south) -- (8.9,6.05);
+        \node[call=rsc] at (8.9,6.55) {GET /products/42};
+
+        % ---------------- same intent, different vocabulary ----------------
+        \foreach \i/\w in {1/read, 2/update, 3/delete} {
+            \draw[black!40, densely dotted, thick] (o\i.east) -- (v\i.west);
+            \node[intent, fill=white, inner sep=1pt] at (5.7,{5.25-0.7*\i}) {\w};
+        }
+
+        % ---------------- a second domain ----------------
+        \node[font=\footnotesize\bfseries, text=black!65] at (2.5,2.3) {Add orders?};
+        \node[op, dashed, minimum width=4.6cm, align=center, minimum height=0.95cm,
+        fill=violet!5] at (2.5,1.6)
+        {OrderService:\\ getOrder()  cancelOrder()  \dots};
+        \node[font=\footnotesize\bfseries, text=black!65] at (8.9,2.3) {Add orders?};
+        \node[draw=rsc, dashed, fill=blue!5, rounded corners=2pt, align=center,
+        minimum width=4.6cm, minimum height=0.95cm, font=\footnotesize\ttfamily]
+        at (8.9,1.6) {/orders/7\\ \textbf{GET \ PUT \ DELETE}};
+
+        % ---------------- take-aways ----------------
+        \node[note, text=opc] at (2.5,0.65)
+        {new service $\Rightarrow$ new operations the consumer must learn};
+        \node[note, text=rsc] at (8.9,0.65)
+        {new resource $\Rightarrow$ same uniform interface, only a new URI};
+    \end{tikzpicture}
+    \caption{\textbf{Operation-oriented vs.\ resource-oriented access.} The same three
+        intents (read, update, delete) on product 42. A SOAP-style service exposes its own
+        operation names, so each new service brings a new vocabulary. REST identifies the
+        product as a resource (\texttt{/products/42}) and manipulates it through the
+        \emph{uniform interface} (\texttt{GET}, \texttt{PUT}, \texttt{DELETE}), which
+    stays the same for every resource.}
+    \label{fig:rest-operation-vs-resource}
+\end{figure}
+
+\newpage
+
+\noindent
+\textcolor{Green3}{\faIcon{bullseye} \textbf{Architectural goals of REST.}} REST pursues \textbf{4} fundamental \textbf{goals}:
+\begin{enumerate}
+    \item \important{Scalability of component interactions.} Support an increasing number of clients and requests without excessively increasing the workload of individual components.
+
+    \item \important{Generality of interfaces.} Allow different resources and components to be accessed through common interaction mechanisms.
+
+    \item \important{Independent deployment of components.} Allow clients and servers to evolve independently, provided they preserve their interaction contracts.
+
+    \item \important{Support for intermediary components.} Allow intermediate components to reduce latency, enforce security and encapsulate legacy systems.
+\end{enumerate}
+We can introduce new server instances, caches or security mechanisms without necessarily modifying the clients. \textbf{\emph{But how does REST achieve these properties?}} Through its architectural constraints.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{rest-architectural-goals}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            ico/.style={font=\Large, inner sep=2pt},
+            big/.style={font=\huge, inner sep=2pt},
+            lab/.style={font=\footnotesize, align=center, inner sep=1pt},
+            hook/.style={font=\footnotesize, align=center},
+            chip/.style={rounded corners=2pt, font=\footnotesize, align=center},
+        ]
+        \colorlet{cA}{orange!80!black}
+        \colorlet{cB}{blue!60!black}
+        \colorlet{cC}{violet!75!black}
+        \colorlet{cD}{teal!80!black}
+
+        % ---------------- four panels: number, title, hook ----------------
+        \foreach \x/\y/\c/\n/\t/\h in {
+            0/5.7/cA/1/Scalability/{\textbf{MANY} clients, low load per server},
+            5.9/5.7/cB/2/General interface/{\textbf{ONE} interface for every resource},
+            0/0/cC/3/Independent deployment/{each side is updated \textbf{ALONE}},
+        5.9/0/cD/4/Intermediaries/{helpers placed \textbf{IN BETWEEN}}} {
+            \draw[draw=\c, fill=\c!4, thick, rounded corners=4pt]
+            (\x,\y) rectangle ++(5.6,5.4);
+            \node[circle, fill=\c, text=white, font=\small\bfseries, inner sep=2.5pt]
+            at (\x+0.5,\y+4.9) {\n};
+            \node[anchor=west, font=\bfseries, text=\c] at (\x+0.85,\y+4.9) {\t};
+            \node[hook, text=\c] at (\x+2.8,\y+0.4) {\h};
+        }
+
+        % ---------------- 1. many clients, load spread over the servers ----------------
+        \begin{scope}[shift={(0,5.7)}]
+            \foreach \x in {0.55,1.45,2.35,3.25,4.15,5.05}
+            \node[ico, text=black!65] at (\x,3.95) {\faIcon{user}};
+            \foreach \s in {1,2.8,4.6} {
+                \draw[->, thick, cA] (\s-0.45,3.55) -- (\s-0.15,2.7);
+                \draw[->, thick, cA] (\s+0.45,3.55) -- (\s+0.15,2.7);
+                \node[big, text=cA] at (\s,2.2) {\faIcon{server}};
+                % load gauge: low on every server
+                \draw[black!50, fill=white] (\s-0.6,1.25) rectangle (\s+0.6,1.5);
+                \fill[cA!70] (\s-0.6,1.25) rectangle (\s-0.2,1.5);
+            }
+            \node[lab, text=black!60] at (2.8,0.95) {load};
+        \end{scope}
+
+        % ---------------- 2. one plug, any resource ----------------
+        \begin{scope}[shift={(5.9,5.7)}]
+            \node[ico, text=black!65] (u) at (0.55,2.6) {\faIcon{user}};
+            \draw[draw=cB, fill=cB!12, thick, rounded corners=2pt]
+            (1.5,1.4) rectangle (2.9,3.8);
+            \node[ico, text=cB] at (2.2,3.35) {\faIcon{plug}};
+            \node[lab, font=\footnotesize\ttfamily\bfseries] at (2.2,2.3) {GET\\PUT\\DELETE};
+            \draw[->, thick, cB] (u) -- (1.5,2.6);
+            \foreach \y/\i/\r in {3.8/box/products, 2.6/users/customers, 1.4/shopping-cart/orders} {
+                \draw[->, thick, cB] (2.9,2.6) -- (3.8,\y);
+                \node[ico, text=black!65] at (4.4,\y+0.1) {\faIcon{\i}};
+                \node[lab, font=\footnotesize\ttfamily] at (4.55,\y-0.4) {/\r};
+            }
+        \end{scope}
+
+        % ---------------- 3. both sides change, the contract does not ----------------
+        \begin{scope}[shift={(0,0)}]
+            \node[big, text=black!65] (c) at (0.9,2.4) {\faIcon{mobile-alt}};
+            \node[big, text=black!65] (s) at (4.7,2.4) {\faIcon{server}};
+            \node[big, text=cC] (k) at (2.8,2.4) {\faIcon{file-contract}};
+            \draw[<->, thick, cC] (c) -- (k);
+            \draw[<->, thick, cC] (k) -- (s);
+            \node[lab] at (0.9,1.6) {client};
+            \node[lab] at (4.7,1.6) {server};
+            \node[lab, text=cC] at (2.8,1.4) {contract\\\textbf{unchanged}};
+            \foreach \x/\v in {0.9/{v1 $\to$ v2}, 4.7/{v1 $\to$ v5}} {
+                \node[ico, text=cC] at (\x,3.95) {\faIcon{sync-alt}};
+                \node[chip, draw=cC, fill=white] at (\x,3.35) {\v};
+            }
+        \end{scope}
+
+        % ---------------- 4. what an intermediary can do on the way ----------------
+        \begin{scope}[shift={(5.9,0)}]
+            \node[ico, text=black!65] (u) at (0.5,2.6) {\faIcon{user}};
+            \node[ico, text=black!65] (s) at (5.1,2.6) {\faIcon{server}};
+            \draw[draw=cD, fill=cD!12, thick, rounded corners=2pt]
+            (1.4,0.95) rectangle (4.2,4.25);
+            \draw[<->, thick, cD] (u) -- (1.4,2.6);
+            \draw[<->, thick, cD] (4.2,2.6) -- (s);
+            \foreach \y/\i/\t in {3.65/bolt/{cache:\\less latency},
+                2.6/shield-alt/{firewall:\\security},
+            1.55/archive/{wrapper:\\hides legacy}} {
+                \node[ico, text=cD] at (1.85,\y) {\faIcon{\i}};
+                \node[lab, anchor=west, align=left] at (2.3,\y) {\t};
+            }
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The four architectural goals of REST.} (1)~\textbf{Many} clients are
+        served without overloading any single component; (2)~\textbf{one} common interface
+        gives access to every resource; (3)~client and server are each updated
+        \textbf{alone}, as long as the contract is preserved; (4)~intermediaries placed
+    \textbf{in between} reduce latency, enforce security and encapsulate legacy systems.}
+    \label{fig:rest-architectural-goals}
+\end{figure}

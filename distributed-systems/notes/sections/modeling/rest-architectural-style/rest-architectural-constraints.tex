@@ -1,0 +1,359 @@
+\subsubsection{REST architectural constraints}\label{sec:modeling--rest-architectural-style--rest-architectural-constraints}
+
+An \definition{Architectural Constraint} is a \textbf{rule} that restricts \hl{how components can be organized} or \hl{how they can interact} to obtain desirable system properties. REST defines \textbf{six architectural constraints}, five mandatory and one optional: client-server (\autopageref{sec:modeling--rest-architectural-style--rest-architectural-constraints--client-server}), stateless interactions (\autopageref{sec:modeling--rest-architectural-style--rest-architectural-constraints--stateless-interactions}), cacheability (\autopageref{sec:modeling--rest-architectural-style--rest-architectural-constraints--cacheability}), layered system (\autopageref{sec:modeling--rest-architectural-style--rest-architectural-constraints--layered-system}), code on demand (optional, \autopageref{sec:modeling--rest-architectural-style--rest-architectural-constraints--code-on-demand-optional}), uniform interface (\autopageref{sec:modeling--rest-architectural-style--rest-architectural-constraints--uniform-interface}).
+
+\longline
+
+\paragraph{Client-server}\label{sec:modeling--rest-architectural-style--rest-architectural-constraints--client-server}
+
+REST adopts the client-server architectural style that we have already saw on page \hqpageref{def:client-server-architecture}. The \hl{\textbf{client} requests services}, while the \hl{\textbf{server} provides access to resources.}
+
+\highspace
+This constraint promotes \textbf{separation of concerns}. The user interface can evolve independently of the server implementation. For example, the same backend could provide resources to an Android application, a Web application and a desktop application.
+
+\longline
+
+\paragraph{Stateless interactions}\label{sec:modeling--rest-architectural-style--rest-architectural-constraints--stateless-interactions}
+
+This is one of the most important REST constraints. \hl{Each request must contain all the information necessary for the server to understand and process it, without relying on previously stored client session context.}
+
+\highspace
+For example, consider an authenticated user who wants to retrieve their orders:
+\begin{itemize}
+    \item[\textcolor{Red2}{\faIcon{times}}] In a \textbf{stateful interaction}, the server may \textbf{remember} the user's session from previous requests.
+    \item[\textcolor{Green3}{\faIcon{check}}] In a \textbf{stateless interaction}, each request provides the \textbf{necessary authentication} information and identifies the requested resource.
+\end{itemize}
+An example of a stateless HTTP request is:
+\begin{lstlisting}[language=HTTP]
+GET /orders HTTP/1.1
+Host: shop.example.com
+Authorization: Bearer <signed-token>
+\end{lstlisting}
+Assuming the token is independently verifiable, the \hl{server does not need to remember a previous login interaction} to understand this request.
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Why does statelessness improve scalability?}} Statelessness improves scalability because \textbf{each request is independent of previous requests}. Consequently, the server does not need to maintain client session state between interactions. This means that: \textbf{less memory consumption} (servers do not need to maintain session context for every connected client), \textbf{better load balancing} (any suitable server replica can process any request), \textbf{easier horizontal scaling} (new server instances can be added without transferring or synchronizing client sessions). Therefore, as the number of clients increases, the system can distribute the additional workload across more servers with less coordination overhead.
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Does stateless mean that the server cannot store data?}} Absolutely not! The server can store and manage resource state. The constraint concerns the server's reliance on previously stored client interaction context. In other words, \hl{REST servers \textbf{can have persistent data}, but REST \textbf{interactions must be stateless}.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{rest-stateful-vs-stateless}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            big/.style={font=\huge, inner sep=2pt, text=black!65},
+            lab/.style={font=\footnotesize, align=center, inner sep=1pt},
+            req/.style={draw=black!50, fill=white, rounded corners=2pt, align=center,
+            font=\footnotesize, inner sep=3pt, minimum width=2.35cm, minimum height=1.05cm},
+            mem/.style={rounded corners=2pt, align=center, font=\footnotesize,
+            minimum width=2.35cm, minimum height=1.05cm},
+            ans/.style={font=\footnotesize\bfseries, align=center, inner sep=1pt},
+        ]
+        \colorlet{bad}{red!70!black}
+        \colorlet{good}{green!45!black}
+
+        % ---------------- the two panels: same client, same two servers ----------------
+        \foreach \x/\c/\t/\h in {
+            0/bad/Stateful/{the \textbf{server} remembers the client},
+        5.9/good/Stateless/{the \textbf{request} carries everything}} {
+            \draw[draw=\c, fill=\c!3, thick, rounded corners=4pt] (\x,0) rectangle ++(5.6,8.3);
+            \node[font=\bfseries, text=\c] at (\x+2.8,7.9) {\t};
+            \node[lab, text=\c] at (\x+2.8,7.45) {\h};
+            \node[big] at (\x+2.8,6.65) {\faIcon{user}};
+            \draw[->, thick, \c] (\x+2.4,6.25) -- (\x+1.45,3.75);
+            \draw[->, thick, \c] (\x+3.2,6.25) -- (\x+4.15,3.75);
+            \node[big] at (\x+1.4,3.3) {\faIcon{server}};
+            \node[big] at (\x+4.2,3.3) {\faIcon{server}};
+            \node[lab] at (\x+1.4,2.65) {server A};
+            \node[lab] at (\x+4.2,2.65) {server B};
+        }
+
+        % ---------------- stateful: the session lives in server A only ----------------
+        \node[req] at (1.4,5.0) {\textbf{1.} \texttt{POST /login}\\user, password};
+        \node[req] at (4.2,5.0) {\textbf{2.} \texttt{GET /orders}\\session 7};
+        \node[mem, draw=bad, fill=bad!12] at (1.4,1.8)
+        {\faIcon{database} session 7\\= Anna};
+        \node[mem, draw=black!40, dashed, fill=white, text=black!60] at (4.2,1.8)
+        {session 7?\\unknown};
+        \node[ans, text=good] at (1.4,0.75) {\faIcon{check} logged in};
+        \node[ans, text=bad]  at (4.2,0.75) {\faIcon{times} who are you?};
+
+        % ---------------- stateless: every request is self-contained ----------------
+        \foreach \x/\n in {7.3/1, 10.1/2} {
+            \node[req] at (\x,5.0) {\textbf{\n.} \texttt{GET /orders}\\
+            \textcolor{good}{\faIcon{key} token: Anna}};
+            \node[mem, draw=black!40, dashed, fill=white, text=black!60] at (\x,1.8)
+            {no session\\stored};
+            \node[ans, text=good] at (\x,0.75) {\faIcon{check} orders sent};
+        }
+    \end{tikzpicture}
+    \caption{\textbf{Stateful vs.\ stateless interactions.} \emph{Stateful}: the session
+        is stored in server~A, so the second request fails if it reaches server~B, which
+        does not know session~7. \emph{Stateless}: every request carries a signed token that
+    any server can verify, so server~A and server~B can both answer.}
+    \label{fig:rest-stateful-vs-stateless}
+\end{figure}
+
+\newpage
+
+\paragraph{Cacheability}\label{sec:modeling--rest-architectural-style--rest-architectural-constraints--cacheability}
+
+\hl{Responses must be implicitly or explicitly identified as cacheable or not\break cacheable.} Caching allows a \textbf{previously retrieved response to be reused}, avoiding unnecessary communication with the original server.
+
+\highspace
+For example, a server could return:
+\begin{lstlisting}[language=HTTP]
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: public, max-age=300
+\end{lstlisting}
+The \texttt{Cache-Control} header allows suitable caches to reuse the response while it remains fresh for 300 seconds.
+
+\highspace
+\textcolor{Green3}{\faIcon{check}} Caching is particularly important in distributed systems because it \textbf{reduces \emph{network communication}}, \emph{\textbf{response latency}} and \emph{\textbf{server workload}}.
+
+\highspace
+\textcolor{Red2}{\faIcon{times}} The main \textbf{trade-off} is that cached \textbf{representations may become outdated}. Appropriate expiration and validation mechanisms are therefore necessary.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{rest-cacheability}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            big/.style={font=\LARGE, inner sep=2pt, text=black!65},
+            lab/.style={font=\footnotesize, align=center, inner sep=1.5pt},
+            msg/.style={font=\footnotesize, inner sep=1.5pt},
+            life/.style={black!35, thick},
+            ask/.style={->, thick},
+            rep/.style={->, thick, densely dashed},
+        ]
+        \colorlet{bad}{red!70!black}
+        \colorlet{good}{green!45!black}
+        \colorlet{cache}{teal!80!black}
+
+        % ---------------- panels ----------------
+        \draw[draw=bad, fill=bad!3, thick, rounded corners=4pt] (1.0,-0.2) rectangle (4.5,8.9);
+        \draw[draw=good, fill=good!3, thick, rounded corners=4pt] (4.8,-0.2) rectangle (11.4,8.9);
+        \node[font=\bfseries, text=bad] at (2.75,8.5) {Without cache};
+        \node[font=\bfseries, text=good] at (8.1,8.5) {With cache};
+
+        % ---------------- participants and lifelines ----------------
+        \foreach \x/\i/\t in {1.6/user/client, 3.9/server/server,
+        5.4/user/client, 7.8/bolt/cache, 10.8/server/server} {
+            \node[big] at (\x,7.75) {\faIcon{\i}};
+            \node[lab] at (\x,7.2) {\t};
+            \draw[life] (\x,6.95) -- (\x,0.85);
+        }
+        \node[big, text=cache] at (7.8,7.75) {\faIcon{bolt}};
+
+        % ---------------- the copy stays fresh for 300 s ----------------
+        \draw[draw=cache, fill=cache!25] (7.68,2.3) rectangle (7.92,5.85);
+
+        % ---------------- same four requests on both sides ----------------
+        \foreach \y/\s in {6.4/0, 4.8/60, 3.4/200, 1.7/400} {
+            \node[lab, anchor=east] at (0.9,\y-0.25) {\s\,s};
+            % without cache: always the full trip
+            \draw[ask, bad] (1.6,\y) -- (3.9,\y) node[msg, midway, above] {\texttt{GET}};
+            \draw[rep, bad] (3.9,\y-0.5) -- (1.6,\y-0.5) node[msg, midway, below] {\texttt{200 OK}};
+        }
+        % first request and expired copy: the cache has to ask the server
+        \foreach \y/\w in {6.4/miss, 1.7/expired} {
+            \draw[ask, bad] (5.4,\y) -- (7.8,\y) node[msg, midway, above] {\texttt{GET}};
+            \draw[ask, bad] (7.8,\y) -- (10.8,\y)
+            node[msg, midway, above] {\textbf{\w}: \texttt{GET}};
+            \draw[rep, bad] (10.8,\y-0.5) -- (7.8,\y-0.5)
+            node[msg, midway, below] {\texttt{max-age=300}};
+            \draw[rep, bad] (7.8,\y-0.5) -- (5.4,\y-0.5) node[msg, midway, below] {\texttt{200 OK}};
+        }
+        % fresh copy: the cache answers alone
+        \foreach \y in {4.8, 3.4} {
+            \draw[ask, good] (5.4,\y) -- (7.68,\y) node[msg, midway, above] {\texttt{GET}};
+            \draw[rep, good] (7.68,\y-0.5) -- (5.4,\y-0.5) node[msg, midway, below] {\texttt{200 OK}};
+            \node[lab, anchor=west, text=good] at (8.05,\y-0.25) {\textbf{hit}: cached copy};
+        }
+        \node[lab, anchor=west, text=cache] at (8.05,2.4) {300\,s are over};
+
+        % ---------------- score ----------------
+        \node[lab, text=bad] at (2.75,0.3) {server contacted\\\textbf{4 times}};
+        \node[lab, text=good] at (8.1,0.3) {server contacted\\\textbf{2 times}};
+    \end{tikzpicture}
+    \caption{\textbf{The same four requests without and with a cache.} \emph{Without cache}:
+        every request travels to the server. \emph{With cache}: the first response is stored
+        and reused while it is fresh (\texttt{max-age=300}), so the requests at 60\,s and
+        200\,s never reach the server. At 400\,s the copy has expired and the cache asks the
+    server again. Until then, the cached copy may be outdated.}
+    \label{fig:rest-cacheability}
+\end{figure}
+
+\paragraph{Layered system}\label{sec:modeling--rest-architectural-style--rest-architectural-constraints--layered-system}
+
+\hl{Each component cannot see beyond the immediate layer with which it interacts.} In simple terms, a client does not necessarily know whether it is communicating directly with the origin server or with an intermediary.
+
+\highspace
+For example, the client sends:
+\begin{lstlisting}
+GET /products/42
+\end{lstlisting}
+Behind the interface, the system administrator might introduce a reverse proxy, cache, security gateway or load balancer. The \hl{client does not need to change, provided the interaction contract remains compatible.} This constraint promotes \textbf{independent evolution}, \textbf{scalability} and the \textbf{integration of existing legacy systems}.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{rest-layered-system}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            big/.style={font=\huge, inner sep=3pt, text=black!65},
+            lab/.style={font=\footnotesize, align=center, inner sep=1pt},
+            eye/.style={font=\footnotesize, text=layer, inner sep=1.5pt},
+            hop/.style={<->, thick, layer},
+        ]
+        \colorlet{cli}{blue!60!black}
+        \colorlet{layer}{teal!80!black}
+
+        % ---------------- the two sides of the interface ----------------
+        \draw[draw=cli, fill=cli!4, thick, rounded corners=4pt] (0,0) rectangle (3.8,7.1);
+        \draw[draw=layer, fill=layer!4, thick, rounded corners=4pt] (4.5,0) rectangle (11.4,7.1);
+        \node[font=\bfseries, text=cli] at (1.9,6.7) {The client's view};
+        \node[font=\bfseries, text=layer] at (7.95,6.7) {What is really behind};
+        \fill[black!70, rounded corners=1pt] (3.95,0) rectangle (4.35,7.1);
+        \node[rotate=90, text=white, font=\footnotesize\bfseries] at (4.15,3.55)
+        {uniform interface};
+        \draw[black!35, dashed] (0.2,4.15) -- (3.6,4.15) (4.7,4.15) -- (11.2,4.15);
+
+        % ---------------- client side: identical in both cases ----------------
+        \foreach \y in {5.1, 2.0} {
+            \node[big] at (0.6,\y) {\faIcon{user}};
+            \draw[->, thick, cli] (1.1,\y+0.2) -- (3.95,\y+0.2)
+            node[lab, midway, above=1pt] {\texttt{GET /products/42}};
+            \draw[->, thick, cli, densely dashed] (3.95,\y-0.2) -- (1.1,\y-0.2)
+            node[lab, midway, below=1pt] {\texttt{200 OK}};
+        }
+        \node[lab, text=cli] at (1.9,0.55) {same request and answer:\\\textbf{nothing to change}};
+
+        % ---------------- before: the origin server answers directly ----------------
+        \node[lab, anchor=west] at (4.75,6.1) {\textbf{Before:} only the origin server};
+        \node[big] (o) at (10.6,5.1) {\faIcon{server}};
+        \draw[hop] (4.35,5.1) -- (o);
+
+        % ---------------- after: new layers in front of the servers ----------------
+        \node[lab, anchor=west] at (4.75,3.8) {\textbf{After:} new layers are added};
+        \node[big, text=layer] (g) at (5.7,2.0) {\faIcon{shield-alt}};
+        \node[big, text=layer] (c) at (7.3,2.0) {\faIcon{bolt}};
+        \node[big, text=layer] (b) at (8.8,2.0) {\faIcon{random}};
+        \node[lab] at (5.7,1.25) {security\\gateway};
+        \node[lab] at (7.3,1.4) {cache};
+        \node[lab] at (8.8,1.25) {load\\balancer};
+        \node[big] (s1) at (10.6,3.1) {\faIcon{server}};
+        \node[big] (s2) at (10.6,2.0) {\faIcon{server}};
+        \node[big] (s3) at (10.6,1.0) {\faIcon{archive}};
+        \node[lab] at (10.6,0.45) {legacy};
+        \draw[hop] (4.35,2.0) -- (g);
+        \draw[hop] (g) -- (c);
+        \draw[hop] (c) -- (b);
+        \foreach \s in {s1,s2,s3} \draw[hop] (b.east) -- (\s.west);
+        % every component only sees the next one
+        \foreach \x in {5.7,7.3,8.8} \node[eye] (e) at (\x,2.75) {\faIcon{eye}};
+        \foreach \a/\z in {5.95/7.1, 7.55/8.6}
+        \draw[->, layer, densely dotted, thick] (\a,2.75) -- (\z,2.35);
+        \draw[->, layer, densely dotted, thick] (9.05,2.8) -- (10.1,3.35);
+        \node[lab, text=layer] at (7.2,0.45) {each layer sees \textbf{only the next one}};
+    \end{tikzpicture}
+    \caption{\textbf{Layered system.} The client only interacts with the interface, so it
+        cannot tell whether the origin server or an intermediary is answering. A security
+        gateway, a cache, a load balancer or a wrapper around a legacy system can be added
+    behind the interface without changing the client.}
+    \label{fig:rest-layered-system}
+\end{figure}
+
+\longline
+
+\paragraph{Code on demand (optional)}\label{sec:modeling--rest-architectural-style--rest-architectural-constraints--code-on-demand-optional}
+
+\hl{Code on demand allows a server to extend the functionality of a client by transferring executable code to it.}
+
+\highspace
+Consider a Web browser. Initially, the browser provides generic functionality for displaying Web pages. A server can send JavaScript code that adds application-specific functionality, such as an interactive calculator.
+
+\highspace
+Unlike an ordinary remote service invocation, the \hl{server transfers code that is subsequently executed on the client's machine.} This provides \textbf{greater flexibility} because client functionality can be extended dynamically.
+
+\highspace
+Code on demand is the only optional REST constraint. We will examine this concept again when explaining Mobile Code Architecture.
+
+\longline
+
+\paragraph{Uniform interface}\label{sec:modeling--rest-architectural-style--rest-architectural-constraints--uniform-interface}
+
+\hl{All components expose a common interaction interface.} Rather than requiring a completely different interaction mechanism for every service, REST \textbf{standardizes} how \textbf{resources} are \textbf{identified}, \textbf{accessed} and \textbf{manipulated}. This is the central distinguishing characteristic of REST, and it introduces four additional constraints that we will examine next.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{rest-uniform-interface}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            big/.style={font=\huge, inner sep=2pt, text=black!65},
+            lab/.style={font=\footnotesize, align=center, inner sep=1.5pt},
+            own/.style={thick, font=\footnotesize\bfseries, align=center, inner sep=2pt,
+            minimum width=1.45cm, minimum height=0.6cm},
+        ]
+        \colorlet{bad}{red!70!black}
+        \colorlet{good}{blue!60!black}
+        \colorlet{mA}{red!70!black}
+        \colorlet{mB}{orange!85!black}
+        \colorlet{mC}{violet!75!black}
+
+        % ---------------- two panels: same clients on top, same services below ----------------
+        \foreach \x/\c/\t/\n in {
+            0/bad/One interface per service/{3 services, \textbf{3 mechanisms} to learn},
+        5.9/good/Uniform interface/{3 services, \textbf{1 mechanism} to learn}} {
+            \draw[draw=\c, fill=\c!3, thick, rounded corners=4pt] (\x,0) rectangle ++(5.5,7.3);
+            \node[font=\bfseries, text=\c] at (\x+2.75,6.9) {\t};
+            \node[lab, text=\c] at (\x+2.75,0.35) {\n};
+            \foreach \d/\i/\w in {0.95/globe/browser, 2.75/mobile-alt/mobile app, 4.55/cogs/program} {
+                \node[big] at (\x+\d,6.1) {\faIcon{\i}};
+                \node[lab] at (\x+\d,5.5) {\w};
+            }
+            \foreach \d/\i/\w in {0.95/box/products, 2.75/users/customers, 4.55/shopping-cart/orders} {
+                \node[big] at (\x+\d,1.55) {\faIcon{\i}};
+                \node[lab] at (\x+\d,0.95) {\w};
+            }
+        }
+
+        % ---------------- left: every service has its own mechanism ----------------
+        \node[own, draw=mA, fill=mA!12, text=mA] (m1) at (0.95,2.6) {SOAP};
+        \node[own, draw=mB, fill=mB!12, text=mB, ellipse] (m2) at (2.75,2.6) {RPC};
+        \node[own, draw=mC, fill=mC!12, text=mC, rounded corners=6pt] (m3) at (4.55,2.6) {own API};
+        \foreach \d in {0.95,2.75,4.55} {
+            \draw[->, thick, mA] (\d,5.25) -- (m1.north);
+            \draw[->, thick, mB, densely dashed] (\d,5.25) -- (m2.north);
+            \draw[->, thick, mC, densely dotted] (\d,5.25) -- (m3.north);
+        }
+
+        % ---------------- right: one interface shared by all of them ----------------
+        \draw[draw=good, fill=good!12, very thick, rounded corners=3pt]
+        (6.05,2.6) rectangle (11.25,4.4);
+        \node[font=\footnotesize\bfseries, text=good] at (8.65,4.1) {same rules for every resource};
+        \foreach \x/\w/\e in {6.95/identify/{/orders/7}, 8.6/access/{GET}, 10.3/manipulate/{PUT, DELETE}} {
+            \node[lab] at (\x,3.5) {\w};
+            \node[lab, font=\footnotesize\ttfamily\bfseries] at (\x,3.05) {\e};
+        }
+        \draw[good!50] (7.8,2.85) -- (7.8,3.7) (9.35,2.85) -- (9.35,3.7);
+        \foreach \x in {6.85,8.65,10.45} {
+            \draw[->, thick, good] (\x,5.25) -- (\x,4.4);
+            \draw[->, thick, good] (\x,2.6) -- (\x,2.0);
+        }
+    \end{tikzpicture}
+    \caption{\textbf{Why a uniform interface.} \emph{Left}: every service requires its own
+        interaction mechanism, so every client must support all of them. \emph{Right}: all
+        the components expose the same interface, which standardizes how resources are
+        identified, accessed and manipulated. A client that knows it can interact with any
+    service.}
+    \label{fig:rest-uniform-interface}
+\end{figure}

@@ -11,6 +11,11 @@
 
 - add `REST Architectural Style`
   - add `Introduction, motivation and goals of REST`
+  - add `REST architectural constraints`
+    - explain the client-server, stateless interactions, cacheability, layered system, code on demand, and uniform interface constraints
+    - add figures comparing stateful with stateless interactions, and the same requests without and with a cache
+    - add figures on layers hidden behind the interface, and on one uniform interface replacing service-specific mechanisms
+    - add HTTP syntax highlighting for the request and response examples
 - add `Modeling`
   - add `Software Architecture and Middleware`
     - add a Network Operating System example and revise the architecture diagrams to show how middleware builds on the socket API

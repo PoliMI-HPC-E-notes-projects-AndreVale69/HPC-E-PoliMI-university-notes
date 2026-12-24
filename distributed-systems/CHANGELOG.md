@@ -22,6 +22,8 @@
     - explain the origin of the name Representational State Transfer
     - add figures on different representations of the same resource, and on transferring state between client and server
     - add JSON syntax highlighting, and highlight the `Vary` HTTP header
+    - add a takeaways box summarizing REST, its six constraints, and the uniform interface
+    - add figures placing the six constraints along the path of one request, and answering the four uniform interface questions with one exchange
 - add `Modeling`
   - add `Software Architecture and Middleware`
     - add a Network Operating System example and revise the architecture diagrams to show how middleware builds on the socket API

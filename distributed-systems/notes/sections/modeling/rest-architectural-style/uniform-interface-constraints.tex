@@ -1,0 +1,299 @@
+\subsubsection{Uniform interface constraints}\label{sec:modeling--rest-architectural-style--uniform-interface-constraints}
+
+A uniform interface is \textbf{not} simply an interface that uses HTTP. To satisfy REST, the uniform interface must satisfy \textbf{4 specific constraints}:
+\begin{itemize}
+    \item \important{Identification of resources}: \emph{which resource?}
+        A \definition{Resource} is an identifiable \hl{\textbf{entity or concept} exposed through the interface} of a distributed application. It could be a product, a customer, a document, an image, a collection of orders or even a service.
+
+        \hl{Each resource must have an identifier}, typically a URI (Uniform Resource Identifier). Some examples:
+        \begin{table}[H]
+            \centering
+            \begin{tabular}{@{} l l @{}}
+                \toprule
+                \textbf{Resource} & \textbf{Identifier} \\
+                \midrule
+                Product 42                      & \texttt{/products/42}     \\[.3em]
+                Collection of products          & \texttt{/products}        \\[.3em]
+                Customer 12                     & \texttt{/customers/12}    \\[.3em]
+                Order 108                       & \texttt{/orders/108}      \\[.3em]
+                Weather information for Milan   & \texttt{/weather/milan}   \\
+                \bottomrule
+            \end{tabular}
+        \end{table}
+        A resource does not necessarily correspond to a database row or a physical file. It is an abstraction exposed by the server.
+
+    \item \important{Manipulation through representations}: \emph{how is resource information exchanged?} The \textbf{client} does not directly access the internal resource. Instead, it \hl{exchanges \textbf{representations} of that resource with the server.} A \definition{Representation} consists of data and metadata describing that data.
+
+        \begin{figure}[H]
+            \centering
+            \tikzsetnextfilename{rest-resource-representations}
+            \begin{tikzpicture}[
+                    font=\small,
+                    card/.style={draw=repr, fill=repr!4, thick, rounded corners=4pt,
+                    minimum width=3.6cm, minimum height=3.35cm},
+                    title/.style={font=\bfseries, text=repr},
+                    mime/.style={font=\footnotesize\ttfamily, text=black!60},
+                    code/.style={font=\footnotesize\ttfamily\frenchspacing, align=left, inner sep=0pt},
+                    branch/.style={draw=black!45, thick},
+                ]
+                \colorlet{res}{green!45!black}
+                \colorlet{repr}{blue!60!black}
+
+                % ---------------- the resource (one, abstract, hidden) ----------------
+                \node[draw=res, fill=res!6, very thick, rounded corners=5pt,
+                minimum width=8.2cm, minimum height=1.7cm] (R) at (0,0) {};
+                \node[font=\large\bfseries, text=res] at (0,0.45) {Resource};
+                \node[font=\ttfamily] at (0,0) {/products/42};
+                \node[font=\footnotesize, text=black!70] at (0,-0.48)
+                {internal state, managed (and hidden) by the server};
+
+                % ---------------- branches towards the representations ----------------
+                \draw[branch] (R.south) -- (0,-1.35);
+                \draw[branch] (-3.8,-1.8) |- (3.8,-1.35) -- (3.8,-1.8);
+                \draw[branch] (0,-1.35) -- (0,-1.8);
+                \node[font=\footnotesize\itshape, text=black!60, anchor=west] at (0.1,-1.1)
+                {content negotiation picks one};
+
+                % ---------------- three representations ----------------
+                \foreach \x/\t/\m in {-3.8/JSON/{application/json}, 0/XML/{application/xml}, 3.8/HTML/{text/html}} {
+                    \node[card, anchor=north] at (\x,-1.8) {};
+                    \node[title] at (\x,-2.2) {\t};
+                    \node[mime] at (\x,-2.6) {\m};
+                }
+
+                % JSON
+                \node[code, anchor=north west] at (-5.15,-3.0) {%
+                    \{\\
+                        \ \ "id": 42,\\
+                        \ \ "price": 500\\
+                \}};
+
+                % XML
+                \node[code, anchor=north west] at (-1.35,-3.0) {%
+                    <product>\\
+                    \ \ <id>42</id>\\
+                    \ \ <price>500\\
+                    \ \ </price>\\
+                </product>};
+
+                % HTML: rendered in a small browser window
+                \draw[black!45, fill=white, rounded corners=2pt] (2.45,-2.95) rectangle (5.15,-4.95);
+                \draw[black!45] (2.45,-3.3) -- (5.15,-3.3);
+                \foreach \i in {0,1,2} \fill[black!30] (2.65+\i*0.17,-3.125) circle (0.045);
+                \node[font=\bfseries] at (3.8,-3.75) {Smartphone};
+                \node[font=\Large\bfseries] at (3.8,-4.45) {\euro{}500};
+            \end{tikzpicture}
+            \caption{\textbf{Different representations of the same resource.} The client never sees
+                the internal state of \texttt{/products/42}, only one of its representations,
+            chosen by content negotiation.}
+            \label{fig:rest-resource-representations}
+        \end{figure}
+
+        The \textbf{resource remains the same}, but the \textbf{representation can change} according to the capabilities or preferences of the recipient. This is known in HTTP as \definition{Content Negotiation}. The client does not know whether the server internally stores the product in a SQL database, a NoSQL database, an XML file or an in-memory data structure. This is an important form of \textbf{information hiding}.
+
+        \emph{How does the server know which representation to send?} \hl{The \textbf{client} declares the formats it understands in the \texttt{Accept} header}, optionally ranked by a weight \texttt{q} between 0 and 1 (default 1). \hl{The \textbf{server} picks one of them and declares its choice in the \texttt{Content-Type} header} of the response:
+\begin{lstlisting}[language=HTTP]
+GET /products/42 HTTP/1.1
+Host: shop.example.com
+Accept: application/json, application/xml;q=0.8
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+Vary: Accept
+
+{
+    "id": 42,
+    "price": 500
+}
+\end{lstlisting}
+        The client prefers JSON (weight 1) and accepts XML as a second choice (weight 0.8), so the server answers with JSON. A browser asking for \texttt{/products/42} would send \texttt{Accept:\ text/html} instead, and receive an HTML page for the \textbf{same URI}. If the server supports none of the requested formats, it answers \texttt{406 Not Acceptable}. The \texttt{Vary:\ Accept} header tells caches that the response depends on the \texttt{Accept} header, so a cached JSON representation is not served to a client that asked for HTML.
+
+        \textcolor{DarkOrange3}{\faIcon{exclamation-triangle} \textbf{Note:}} representations can also be transferred from the client to the server. For example, the client might send a new representation of product 42:
+\begin{lstlisting}[language=HTTP]
+PUT /products/42 HTTP/1.1
+Content-Type: application/json
+
+{
+    "id": 42,
+    "name": "Smartphone",
+    "price": 450
+}
+\end{lstlisting}
+        The server processes this representation and updates the resource according to its application logic. The client never directly modifies the server's internal database.
+
+    \item \important{Self-descriptive messages}: \emph{what does this message mean?} A \definition{Self-Descriptive Message} contains sufficient \textbf{information} to \hl{determine its meaning and how it should be processed} according to the applicable protocol and media type.
+
+        \begin{examplebox}[: Self-descriptive messages]
+            Consider the following HTTP request:
+\begin{lstlisting}[language=HTTP]
+PUT /products/42 HTTP/1.1
+
+Host: shop.example.com
+
+Content-Type: application/json
+
+Authorization: Bearer ...
+
+{
+  "id": 42,
+  "name": "Smartphone",
+  "price": 450
+}
+\end{lstlisting}
+            We have:
+            \begin{itemize}
+                \item \textbf{Control data}: \texttt{PUT} specifies the requested action; the URI identifies the target resource.
+                \item \textbf{Representation metadata}: \texttt{Content-Type} specifies how the message body must be interpreted.
+                \item \textbf{Additional control information}: Authorization provides credential for processing the request.
+                \item \textbf{Representation data}: The actual product information being transferred.
+            \end{itemize}
+            The message contains information describing its own purpose, target and content. The same principle applies to responses:
+\begin{lstlisting}[language=HTTP]
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: max-age=300
+
+{
+    "id": 42,
+    "name": "Smartphone",
+    "price": 450
+}
+\end{lstlisting}
+            The response communicates \textbf{whether the operation succeeded}, \textbf{how the representation should be interpreted} and \textbf{how it may be cached}. This property is particularly important for intermediary components.
+
+            \highspace
+            For example, a cache does not need to understand what a smartphone or a product price represents. It can interpret the HTTP control information and cache the response appropriately. This should remind us of the \hl{business-unaware middleware concept} we saw earlier.
+        \end{examplebox}
+
+        Self-descriptive messages do not eliminate the need for shared standards or domain semantics. Rather, they \hl{allow components to process messages using explicitly conveyed information and agreed interface rules.}
+
+    \item \important{Hypermedia As The Engine Of Application State (HATEOAS)}: \emph{what can the client do next?} The fundamental idea is that \hl{the server provides information about the possible next interactions through the representations returned to the client.} The \hl{client can navigate the application by following \textbf{hypermedia controls}}, rather than hardcoding every possible interaction in advance.
+
+        \begin{examplebox}[: Understand HATEOAS through the Web]
+            Think about how we normally navigate a website. When we open an online store, we do not necessarily know the URLs of the products, shopping cart or checkout page.
+
+            The server returns an HTML representation containing hyperlinks and forms. We follow those links and submit those forms to move through the application.
+
+            Each time we process a new representation, we move into a new application state. The Web browser is a particularly intuitive example of HATEOAS.
+        \end{examplebox}
+
+        \begin{examplebox}[: HATEOAS in distributed APIs]
+            Consider an order that has just been created. A server could return the following representation:
+\begin{lstlisting}[language=JSON]
+{
+    "id": 108,
+    "status": "pending",
+    "total": 500,
+    "_links": {
+        "self": {
+            "href": "/orders/108"
+        },
+        "pay": {
+            "href": "/orders/108/payment"
+        },
+        "cancel": {
+            "href": "/orders/108/cancellation"
+        }
+    }
+}
+\end{lstlisting}
+            The representation provides both the order's information and the links associated with possible next interactions. After the order is paid, the server may return a different representation with different available links.
+
+            The client does not need to hardcode the URL for every possible transition. It must, however, understand the semantics of the advertised controls and their media type. This reduces coupling between the client and the server's URI structure and workflow implementation.
+        \end{examplebox}
+\end{itemize}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{question-circle} \textbf{Why is it called Representational State Transfer (REST)?}}
+\end{flushleft}
+Let's answer with examples:
+\begin{itemize}
+    \item \important{State}. The product has a current \textbf{state}, maintained internally by the server, for example in a database:
+        \begin{table}[H]
+            \centering
+            \begin{tabular}{@{} c c c c @{}}
+                \toprule
+                \textbf{ID} & \textbf{Name} & \textbf{Price} & \textbf{Quantity} \\
+                \midrule
+                42 & Smartphone & \euro{}500 & 10 \\
+                \bottomrule
+            \end{tabular}
+        \end{table}
+
+    \item \important{Representational}. When a client requests the product, the server does not send the actual database object. Instead, it generates a \textbf{representation of its state}, for example in JSON:
+\begin{lstlisting}[language=JSON]
+{
+    "id": 42,
+    "name": "Smartphone",
+    "price": 500,
+    "quantity": 10
+}
+\end{lstlisting}
+        The same state could also be represented using XML or HTML.
+
+    \item \important{Transfer}. This representation is \textbf{transferred} between the server and the client over the network.
+
+        \begin{figure}[H]
+            \centering
+            \tikzsetnextfilename{rest-representational-state-transfer}
+            % \tikzwidth{\linewidth}
+            \begin{tikzpicture}[
+                    font=\small,
+                    >={Stealth[length=2mm]},
+                    panel/.style={thick, rounded corners=4pt},
+                    doc/.style={draw=repr, fill=repr!4, thick, rounded corners=2pt,
+                        font=\footnotesize\ttfamily\frenchspacing, align=left,
+                    minimum width=3.7cm, minimum height=1.4cm, inner sep=2pt},
+                    state/.style={draw=res, fill=white, thick, font=\footnotesize, align=center,
+                    minimum width=2.7cm, minimum height=1.4cm, inner sep=2pt},
+                    lab/.style={font=\footnotesize, align=center, inner sep=1.5pt},
+                    req/.style={font=\footnotesize\ttfamily\bfseries, inner sep=1.5pt},
+                    move/.style={->, very thick, draw=repr},
+                ]
+                \colorlet{res}{green!45!black}
+                \colorlet{repr}{blue!60!black}
+                \colorlet{new}{red!70!black}
+
+                % ---------------- client and server ----------------
+                \draw[panel, draw=black!55, fill=black!3] (0,0.15) rectangle (2.4,4.55);
+                \draw[panel, draw=res, fill=res!6] (7.6,0.15) rectangle (11.2,4.55);
+                \node[font=\bfseries, text=black!75] at (1.2,4.25) {Client};
+                \node[font=\bfseries, text=res] at (9.4,4.25) {Server: the state};
+
+                % ---------------- GET: the state goes out as a representation ----------------
+                \draw[->, thick, black!55] (2.4,3.95) -- (7.6,3.95);
+                \node[req, anchor=south] at (5,4) {GET /products/42};
+                \node[state] (s1) at (9.4,3.0) {\textbf{product 42}\\Smartphone\\price: 500\\quantity: 10};
+                \node[doc] (d1) at (5,3.0) {%
+                    \{ "id": 42,\\
+                        \ \ "name": "Smartphone",\\
+                        \ \ "price": 500,\\
+                \ \ "quantity": 10 \}};
+                \draw[move] (s1.west) -- (d1.east);
+                \draw[move] (d1.west) -- (2.4,3.0);
+                \node[font=\huge, text=black!65] at (1.2,3.2) {\faIcon{laptop}};
+                \node[lab] at (1.2,2.5) {reads \euro{}500};
+
+                % ---------------- PUT: a new representation comes back ----------------
+                \node[req, anchor=south] at (5,1.75) {PUT /products/42};
+                \node[state] (s2) at (9.4,1.0) {\textbf{product 42}\\Smartphone\\
+                \textcolor{new}{\textbf{price: 450}}\\quantity: 10};
+                \node[doc] (d2) at (5,1.0) {%
+                    \{ "id": 42,\\
+                        \ \ "name": "Smartphone",\\
+                        \ \ \textcolor{new}{\textbf{"price": 450}},\\
+                \ \ "quantity": 10 \}};
+                \draw[move] (2.4,1.0) -- (d2.west);
+                \draw[move] (d2.east) -- (s2.west);
+                \node[font=\huge, text=black!65] at (1.2,1.25) {\faIcon{edit}};
+                \node[lab] at (1.2,0.55) {asks for \euro{}450};
+                \draw[->, thick, res] (s1.south) -- node[lab, right, text=res] {update} (s2.north);
+            \end{tikzpicture}
+            \caption{\textbf{Representational State Transfer.} The state stays on the server, only
+            its representations are transferred, in both directions.}
+            \label{fig:rest-representational-state-transfer}
+        \end{figure}
+
+        The client can also transfer a representation back to the server to request a modification of the resource state.
+\end{itemize}
+In short, REST is called Representational State Transfer because distributed components interact by \hl{transferring representations of resources, which drive the evolution of the client's application state,} rather than directly accessing the resources themselves.

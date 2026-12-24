@@ -16,6 +16,12 @@
     - add figures comparing stateful with stateless interactions, and the same requests without and with a cache
     - add figures on layers hidden behind the interface, and on one uniform interface replacing service-specific mechanisms
     - add HTTP syntax highlighting for the request and response examples
+  - add `Uniform interface constraints`
+    - explain identification of resources, manipulation through representations, self-descriptive messages, and HATEOAS
+    - add HTTP and JSON examples, including content negotiation and hypermedia links
+    - explain the origin of the name Representational State Transfer
+    - add figures on different representations of the same resource, and on transferring state between client and server
+    - add JSON syntax highlighting, and highlight the `Vary` HTTP header
 - add `Modeling`
   - add `Software Architecture and Middleware`
     - add a Network Operating System example and revise the architecture diagrams to show how middleware builds on the socket API

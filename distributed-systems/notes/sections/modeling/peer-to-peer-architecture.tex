@@ -1,0 +1,516 @@
+\subsection{Peer-to-Peer Architecture}\label{sec:modeling--peer-to-peer-architecture}
+
+Until now, we have considered \emph{\textbf{clients}} primarily as \textbf{consumers of services} and \emph{\textbf{servers}} as \textbf{providers of services}. Peer-to-Peer architecture challenges this distinction. Its introduction is motivated by a fundamental question in the design of distributed systems: \emph{\textbf{why should only servers provide resources when clients themselves possess resources that could be exploited?}}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{Limitations of the Client-Server Architecture}}
+\end{flushleft}
+In a client-server architecture (page \hqpageref{def:client-server-architecture}), clients and servers have different responsibilities. \textbf{Clients request resources}, whereas \textbf{servers provide and manage them}. This asymmetry (i.e., unequal distribution of responsibilities) naturally \hl{centralizes the provision and management of resources.} For example, a server distributing a file to thousands of clients must handle all the outgoing data transfers, even if some clients already possess a copy of that file. This organization has \textbf{two main limitations}:
+\begin{itemize}
+    \item[\textcolor{Red2}{\faIcon{exclamation-triangle}}] \definition{Scalability} is the ability of a system to accommodate an increasing workload while maintaining acceptable performance.
+
+        Here, \hl{increasing the number of clients increases the demand for resources \textbf{without} automatically increasing the resources available to satisfy that demand.} Since the \textbf{server} has finite computational power, memory and network bandwidth, it eventually becomes a \textbf{bottleneck}.
+
+    \item[\textcolor{Red2}{\faIcon{exclamation-triangle}}] \definition{Fault tolerance} is the ability of a system to continue providing its service despite the failure of some of its components.
+
+        Here, the \textbf{clients depend on the availability of the server} to access the service. If the service is provided by a single server, its \hl{failure makes the service unavailable to all clients, even if the clients themselves are functioning correctly.} The \textbf{server} therefore represents a \definition{Single Point of Failure (SPOF)}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-client-server-limitations}
+    % \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            client/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.35cm, minimum height=.65cm},
+            server/.style={client, fill=blue!25, minimum width=1.9cm},
+            failed/.style={server, draw=Red2, fill=Red2!10, text=black!45, dashed},
+            request/.style={->, thick, violet!65!black},
+            broken/.style={->, thick, dashed, black!40},
+            link/.style={<->, very thick, Green3!65!black, rounded corners=3pt},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \draw[panel] (0,-.5) rectangle (5.5,5.4);
+        \draw[panel] (5.8,-.5) rectangle (11.3,5.4);
+        \node[font=\bfseries] at (2.75,5.06) {Scalability};
+        \node[font=\bfseries] at (8.55,5.06) {Fault tolerance};
+        % Left panel: demand grows with N, server capacity is fixed
+        \node[server] (s) at (2.75,3.65) {\faIcon{server}\ Server};
+        \draw[thick, black!60, fill=white] (1.8,4.2) rectangle (3.7,4.4);
+        \fill[Red2!75] (1.83,4.23) rectangle (3.67,4.37);
+        \node[font=\footnotesize, text=Red2, anchor=west] at (3.75,4.3) {saturated};
+        \node[client] (c1) at (.95,1.7) {Client 1};
+        \node[client] (c2) at (2.5,1.7) {Client 2};
+        \node at (3.53,1.7) {$\cdots$};
+        \node[client] (cn) at (4.55,1.7) {Client $N$};
+        \draw[request] (c1) -- (s.215);
+        \draw[request] (c2) -- (c2 |- s.south);
+        \draw[request] (cn) -- (s.325);
+        \node[note] at (2.75,.1) {Demand grows with $N$, but the\\server's capacity remains fixed.};
+        % Right panel: one failure makes the service unavailable to everyone
+        \node[failed] (f) at (8.55,3.65) {\faIcon{server}\ Server};
+        \node[font=\footnotesize, text=Red2] at (8.55,4.3) {\faIcon{times-circle}\ failed (SPOF)};
+        \foreach \x/\n/\a in {6.75/1/215, 8.55/2/270, 10.35/3/325} {
+            \node[client] (d\n) at (\x,1.7) {Client \n};
+            \draw[broken] (d\n) -- (f.\a) node[midway, text=Red2, fill=black!2, inner sep=1pt] {\faIcon{times}};
+        }
+        \draw[link] (d1.south) -- ++(0,-.5) -| ([xshift=-.25cm]d2.south);
+        \draw[link] ([xshift=.25cm]d2.south) -- ++(0,-.5) -| (d3.south);
+        \node[note] at (8.55,.1) {Clients and their connections still\\work, but the service is unavailable.};
+    \end{tikzpicture}
+    \caption{Limitations of the client-server architecture.}
+    \label{fig:modeling-client-server-limitations}
+\end{figure}
+
+\noindent
+Of course, these limitations do \hl{not imply that every client-server application is unscalable or unreliable.} We can replicate servers, distribute the load and provide redundancy. However, the \hl{resources are still primarily provided by the service operator.}
+
+\highspace
+Meanwhile, clients are also computers (processors, memory, storage and network connections). For example, in a traditional file-download service, a client's network capacity is used mainly to \emph{receive} data, even after the client has obtained a file that other clients still need. \emph{\textbf{Why not use the clients' upload bandwidth to help distribute that file?}} More generally, \hl{why not use their computational, storage and communication resources to help provide the service?}
+
+\begin{examplebox}[: File Distribution, Client-Server limitations]
+    Suppose that a server must distribute the same $100$ MB file to $100$ clients. Its \textbf{total upload capacity} is $100$ Mbit/s. We ignore protocol overhead and assume decimal units (so $1$ byte $=8$ bits).
+    \begin{enumerate}
+        \item \emph{\textbf{How much data must the server send?}} Every client requests a complete copy. Therefore, the server transmits a total of:
+            \begin{equation*}
+                100\text{ clients}\times100\text{ MB/client}=10'000\text{ MB}=10\text{ GB}
+            \end{equation*}
+
+        \item \emph{\textbf{Convert bytes to bits.}} The file size and the link rate use different units:
+            \begin{equation*}
+                10'000\text{ MB}\times8=80'000\text{ Mbit}
+            \end{equation*}
+
+        \item \emph{\textbf{Calculate the minimum transmission time.}} With an aggregate upload capacity of $100$ Mbit/s, the server needs at least:
+            \begin{equation*}
+                T_{\min}=\frac{80\,000\text{ Mbit}}{100\text{ Mbit/s}}=800\text{ s}
+            \end{equation*}
+    \end{enumerate}
+    Could the server send to all clients \emph{simultaneously}? Yes, but simultaneous transfers share its total upload capacity. For instance, if all $100$ clients receive an equal share, each gets $1$ Mbit/s and needs $800$ s to receive its $800$ Mbit file. \hl{Sending the copies sequentially or simultaneously does not change the total amount of data that must leave the server.} The $800$ s is an ideal lower bound; congestion or overhead can make the actual distribution slower.
+    \begin{center}
+        \tikzsetnextfilename{modeling-file-distribution-sequential-vs-simultaneous}
+        \begin{tikzpicture}[
+                font=\footnotesize, >={Stealth[length=1.8mm]},
+                copy/.style={draw=blue!60!black, fill=blue!12},
+                last/.style={copy, fill=blue!28},
+                rest/.style={draw=blue!60!black, fill=blue!4},
+                axis/.style={->, thick, black!70}
+            ]
+            % Left: one client at a time, each at the full rate (not to scale)
+            \node[font=\footnotesize\bfseries] at (1.85,2.53) {Sequential};
+            \draw[copy] (0,0) rectangle node {$C_1$} (.7,2.2);
+            \draw[copy] (.7,0) rectangle node {$C_2$} (1.4,2.2);
+            \draw[rest] (1.4,0) rectangle node {$\cdots$} (3,2.2);
+            \draw[last] (3,0) rectangle node {$C_{100}$} (3.7,2.2);
+            \node[below] at (.7,0) {$8$ s};
+            \node[left] at (0,2.2) {$100$};
+            % Right: all clients together, each at 1/100 of the rate
+            \begin{scope}[xshift=5.5cm]
+                \node[font=\footnotesize\bfseries] at (1.85,2.53) {Simultaneous};
+                \draw[copy] (0,0) rectangle node {$C_1$} (3.7,.55);
+                \draw[copy] (0,.55) rectangle node {$C_2$} (3.7,1.1);
+                \draw[rest] (0,1.1) rectangle node {$\cdots$} (3.7,1.65);
+                \draw[last] (0,1.65) rectangle node {$C_{100}$} (3.7,2.2);
+                \node[left] at (0,.55) {$1$};
+                \node[left] at (0,2.2) {$100$};
+            \end{scope}
+            \foreach \x in {0,5.5} {
+                \draw[axis] (\x,0) -- ++(4.1,0);
+                \draw[axis] (\x,0) -- ++(0,2.55) node[left] {Mbit/s};
+                \node[below, text=Red2] at (\x+3.7,0) {$\mathbf{800}$ s};
+            }
+        \end{tikzpicture}
+    \end{center}
+\end{examplebox}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{network-wired} \textbf{Fundamental Principle of Peer-to-Peer}}
+\end{flushleft}
+\definition{Peer-to-Peer Architecture (P2P)} is a distributed architectural style in which \hl{\emph{participants}, called \textbf{peers}, act as both consumers and providers of resources and services, sharing them directly with one another rather than relying exclusively on dedicated servers.} A \textbf{participant} is called a \definition{Peer} because it can take on \textbf{both the role} of a resource \textbf{consumer} and the role of a resource \textbf{provider}.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-client-server-vs-peer-to-peer}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            client/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.35cm, minimum height=.65cm},
+            peer/.style={draw=Green3!65!black, fill=green!10, thick, rounded corners=2pt, minimum width=1.35cm, minimum height=.65cm},
+            flow/.style={<->, thick, violet!65!black},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \draw[panel] (0,0) rectangle (5.5,4.7);
+        \draw[panel] (5.8,0) rectangle (11.3,4.7);
+        \node[font=\bfseries] at (2.75,4.36) {Client-Server};
+        \node[font=\bfseries] at (8.55,4.36) {Peer-to-Peer};
+        \node[client, fill=blue!25] (s) at (2.75,3.25) {\faIcon{server}\ Server};
+        \foreach \x/\n in {.95/1,2.75/2,4.55/3} {
+            \node[client] (c\n) at (\x,1.55) {Client \n};
+            \draw[flow, ->] (c\n) -- (s);
+        }
+        \node[note] at (2.75,.48) {All clients depend on\\the server.};
+        \node[peer] (p1) at (7.2,3.25) {Peer 1};
+        \node[peer] (p2) at (9.9,3.25) {Peer 2};
+        \node[peer] (p3) at (7.2,1.55) {Peer 3};
+        \node[peer] (p4) at (9.9,1.55) {Peer 4};
+        \draw[flow] (p1) -- (p2);
+        \draw[flow] (p1) -- (p3);
+        \draw[flow] (p2) -- (p4);
+        \draw[flow] (p3) -- (p4);
+        \draw[flow] (p1) -- (p4);
+        \node[note] at (8.55,.48) {Peers consume \emph{and} provide\\resources to one another.};
+    \end{tikzpicture}
+    \caption{Client-Server vs Peer-to-Peer.}
+    \label{fig:modeling-client-server-vs-peer-to-peer}
+\end{figure}
+
+\noindent
+A peer can send a request to another peer and later receive a request from that same peer. Thus, the \textbf{roles are relative to an interaction}, rather than permanently assigned to a component. This does \textbf{not} mean that \textbf{all peers are identical}. Some may have more resources, be available for longer periods or perform special coordination tasks.
+
+\highspace
+\begin{remarkbox}[: Physical vs Logical network]
+    Imagine we have three computers connected to the same router. This is our \definition{Physical Network}, where the \textbf{connections represent actual communication links}, such as Ethernet cables or Wi-Fi. Notice that there is no direct physical link between computers, their messages must travel through the router.
+
+    \highspace
+    Now imagine that we install a P2P application on all three computers. The application establishes communication connections between computers. We haven't installed any Ethernet cables or routers; we've simply established communication between software processes. This is a \definition{Logical Network}, a network whose \hl{connections represent communication relationships rather than physical links.}
+\end{remarkbox}
+
+\highspace
+An \definition{Overlay Network} is a \hl{logical} (or virtual) \hl{network built on top of an existing underlying network, such as the Internet.}
+
+\highspace
+\begin{remarkbox}[: Underlying network]
+    An \definition{Underlying network} is the existing \hl{network that provides the communication infrastructure} on top of which another network (the overlay network) is built.
+\end{remarkbox}
+
+\highspace
+A P2P system needs an overlay network because the \hl{Internet provides communication between machines, but it does not organize those machines into a cooperative distributed system.}
+
+\highspace
+\begin{examplebox}[: How the overlay network helps]
+    Suppose we are peer A and we want file X, which is stored by peer D.
+
+    \begin{center}
+        \tikzsetnextfilename{modeling-overlay-network-discovery}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                peer/.style={draw=Green3!65!black, fill=green!10, thick, rounded corners=2pt, minimum width=1.8cm, minimum height=.9cm, align=center},
+                overlay/.style={dashed, thick, black!35},
+                query/.style={->, thick, blue!60!black},
+                reply/.style={->, thick, orange!80!black},
+                download/.style={->, very thick, Green3!65!black},
+                step/.style={circle, fill=#1, text=white, font=\scriptsize\bfseries, inner sep=1.5pt},
+                note/.style={font=\footnotesize, align=center}
+            ]
+            \node[peer] (a) at (1,1.6) {Peer A\\\footnotesize wants $X$};
+            \node[peer] (b) at (5,3.6) {Peer B};
+            \node[peer] (c) at (5,0) {Peer C};
+            \node[peer, fill=green!30] (d) at (9,1.6) {Peer D\\\footnotesize stores $X$};
+            % Overlay links (logical neighbors)
+            \draw[overlay] (a) -- (b);
+            \draw[overlay] (a) -- (c);
+            \draw[overlay] (b) -- (d);
+            % 1-2: the query travels along the overlay
+            \draw[query] (1.45,2.07) -- (4.05,3.37) node[step=blue!60!black, midway] (s1) {1};
+            \draw[query] (5.95,3.37) -- (8.55,2.07) node[step=blue!60!black, midway] (s2) {2};
+            \node[note, text=blue!60!black, anchor=south east] at (s1.north west) {Where is $X$?};
+            \node[note, text=blue!60!black, anchor=south west] at (s2.north east) {Where is $X$?};
+            % 3: the reply travels back along the same links
+            \draw[reply] (8.05,1.83) -- (5.45,3.13) node[step=orange!80!black, midway] (s3) {3};
+            \draw[reply] (4.55,3.13) -- (1.95,1.83) node[step=orange!80!black, midway] (s3b) {3};
+            \node[note, text=orange!80!black] at (5,2.4) {D has $X$};
+            % 4: direct connection, outside the overlay links
+            \draw[download] (d.west) -- (a.east) node[step=Green3!65!black, midway] (s4) {4};
+            \node[note, text=Green3!65!black, below=1pt] at (s4.south) {Download $X$};
+            % Legend
+            \draw[overlay] (7.2,0) -- (7.9,0) node[note, right, text=black!70] {Overlay link};
+        \end{tikzpicture}
+    \end{center}
+
+    In a decentralized discovery scheme:
+    \begin{enumerate}
+        \item A asks B whether it knows where file X is.
+        \item B forwards the request to D.
+        \item D indicates that it possesses file X.
+        \item A can establish a connection with D and download the file.
+    \end{enumerate}
+    Initially, A does not know D, but it knows its logical neighbors B and C. The \textbf{overlay} provides an organizational structure through which peers can cooperate, discover resources and exchange information. Without such organization, A might be connected to the Internet but have no idea which machine to contact.
+\end{examplebox}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{share-alt} \textbf{What Resources Can Peers Share?}}
+\end{flushleft}
+P2P is not restricted to transferring files. The fundamental idea is the \hl{\textbf{sharing} of resources that are distributed among the participants}:
+\begin{itemize}
+    \item \textbf{Processing cycles}. Machines can execute portions of computational jobs using their available CPU or GPU capacity. Volunteer-computing systems such as SETI@home illustrate the exploitation of end-host computing power (although their task coordination can be centralized).
+
+        \begin{deepeningbox}[: SETI@home]
+            SETI@home (Search for Extraterrestrial Intelligence at Home) is a scientific distributed computing project launched in 1999 by the University of California, Berkeley.
+
+            \highspace
+            Its objective was to analyze radio signals collected by telescopes to search for evidence of extraterrestrial intelligence.
+
+            \highspace
+            \textbf{How does it work?} Analyzing enormous quantities of radio signals requires substantial computational power. Instead of relying exclusively on expensive supercomputers, the project exploited the unused computational resources of volunteers' personal computers.
+
+            \highspace
+            This project demonstrates \hl{how we can exploit computational resources at the edges of the network.}
+        \end{deepeningbox}
+
+    \item \textbf{Collaborative work}. Participants can exchange messages or other application data directly, rather than routing every interaction through a central application server.
+
+    \item \textbf{Storage space}. Each peer can store data for other participants. Distributed storage systems such as Freenet exploit this principle.
+
+    \item \textbf{Network bandwidth}. Peers can forward information on behalf of others or upload portions of data they already possess.
+
+    \item \textbf{Data}. Participants can share files, multimedia or pieces of a dataset, allowing several peers to act as sources for the same content.
+\end{itemize}
+
+\begin{examplebox}[: Sharing File Pieces]
+    Suppose that three peers want the same file, which is divided into three pieces $A$, $B$ and $C$. Initially, only one source has the file.
+    \begin{center}
+        \tikzsetnextfilename{modeling-peer-to-peer-pieces}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+                box/.style={draw=black!60, fill=white, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=1cm},
+                piece/.style={draw=#1, fill=#1, text=white, font=\scriptsize\bfseries, minimum size=.32cm, inner sep=0pt},
+                got/.style={piece=#1, fill=#1!15, text=#1},
+                missing/.style={draw=black!35, densely dashed, minimum size=.32cm, inner sep=0pt},
+                send/.style={->, thick, draw=#1},
+                note/.style={font=\footnotesize, align=center, text=black!70}
+            ]
+            \colorlet{pA}{blue!70!black}
+            \colorlet{pB}{orange!80!black}
+            \colorlet{pC}{Green3!65!black}
+            % Left: the source uploads each piece only once
+            \draw[panel] (0,0) rectangle (5.5,5.1);
+            \node[font=\bfseries] at (2.75,4.76) {1. Initial distribution};
+            \node[box] (s) at (2.75,3.75) {};
+            \node at (2.75,3.97) {Source};
+            \foreach \l/\dx in {A/-.4, B/0, C/.4} \node[piece=p\l] at (2.75+\dx,3.53) {\l};
+            \foreach \x/\n/\l/\k in {.95/1/A/0, 2.75/2/B/1, 4.55/3/C/2} {
+                \node[box] (l\n) at (\x,1.6) {};
+                \node at (\x,1.82) {Peer \n};
+                \foreach \i in {0,1,2} \node[missing] at (\x-.4+.4*\i,1.38) {};
+                \node[piece=p\l] at (\x-.4+.4*\k,1.38) {\l};
+                \draw[send=p\l] (s) -- (l\n) node[piece=p\l, midway] {\l};
+            }
+            \node[note] at (2.75,.5) {The source uploads each\\piece once: \textbf{3 uploads}.};
+            % Right: every peer sends its own piece to the other two
+            \begin{scope}[xshift=5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,5.1);
+                \node[font=\bfseries] at (2.75,4.76) {2. Peer exchange};
+                \foreach \x/\y/\n/\a/\b/\c in {2.75/3.75/1/piece/got/got, .95/1.6/2/got/piece/got, 4.55/1.6/3/got/got/piece} {
+                    \node[box] at (\x,\y) {};
+                    \node at (\x,\y+.22) {Peer \n};
+                    \node[\a=pA] at (\x-.4,\y-.22) {A};
+                    \node[\b=pB] at (\x,\y-.22) {B};
+                    \node[\c=pC] at (\x+.4,\y-.22) {C};
+                }
+                \draw[send=pA] (2.08,3.22) -- (1.12,2.13) node[piece=pA, midway] {A};
+                \draw[send=pB] (1.62,2.13) -- (2.58,3.22) node[piece=pB, midway] {B};
+                \draw[send=pA] (3.42,3.22) -- (4.38,2.13) node[piece=pA, midway] {A};
+                \draw[send=pC] (3.88,2.13) -- (2.92,3.22) node[piece=pC, midway] {C};
+                \draw[send=pB] (1.73,1.82) -- (3.77,1.82) node[piece=pB, midway] {B};
+                \draw[send=pC] (3.77,1.38) -- (1.73,1.38) node[piece=pC, midway] {C};
+                \node[note] at (2.75,.5) {The peers upload the\\remaining copies: \textbf{6 uploads}.};
+            \end{scope}
+        \end{tikzpicture}
+    \end{center}
+    \begin{enumerate}
+        \item \textbf{Initial distribution}. The source sends a different piece to each peer. No peer has the complete file yet (dashed slots are missing pieces).
+        \item \textbf{Peer exchange}. Each peer uploads its own piece to the other two and downloads the two pieces it is missing (pale squares). For example, Peer 1 uploads $A$ twice, and it downloads $B$ and $C$. At the end, every peer can reconstruct the entire file.
+    \end{enumerate}
+    \textbf{\emph{What did we gain?}} Three peers need three pieces each, so $3 \times 3 = 9$ piece uploads are required in any case. In a client-server architecture, the server performs all $9$. Here, the \textbf{source performs only $3$}, and the \textbf{peers perform the other $6$}. The total amount of data transferred does not change, but the \hl{upload work is distributed among the participants.} This is the basic principle exploited by file-sharing protocols such as BitTorrent.
+\end{examplebox}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{balance-scale} \textbf{Why the Resources at the Edges of the Network Matter}}
+\end{flushleft}
+The \textbf{edges of the network} are the end hosts, that is, the machines used by the participants (e.g., personal computers), rather than the infrastructure dedicated to serving them. Traditionally, these hosts had relatively limited computational capabilities and network connections. As processing power, storage and broadband connectivity became \textbf{more widely available}, it \hl{became possible to use end hosts as active contributors.}
+
+\highspace
+The essential difference is that \hl{in P2P, growth in the number of participants can increase both demand and the resources available to satisfy it.} For example, if the initial source has an \textbf{upload capacity} $u_s$ and $N$ \textbf{participating peers} contribute capacities $u_1, \dots, u_N$, the \textbf{potential aggregate upload capacity} becomes:
+\begin{equation*}
+    u_{\text{total}} = u_s + \sum_{i=1}^{N}u_i
+\end{equation*}
+This is an \textbf{upper bound} on the usable aggregate rate, \textbf{not} a guarantee of application throughput. A peer can only upload data that it possesses; bottlenecks, protocol overhead, unequal bandwidth and disconnections can all reduce the actual rate.
+
+\highspace
+\textcolor{Red2}{\faIcon{exclamation-triangle}} The distribution of resources also creates \textbf{new problems}:
+\begin{itemize}
+    \item \textbf{Resource discovery}: how can a peer locate another peer that possesses the desired resource?
+    \item \textbf{Churn}: peers may join or leave the system at any time. The system must continue operating despite these changes.
+    \item \textbf{Trust}: peers may provide incorrect data or refuse to contribute resources.
+    \item \textbf{Availability}: a resource must remain accessible even when some peers disconnect, for example through replication.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-peer-to-peer-problems}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            peer/.style={draw=Green3!65!black, fill=green!10, thick, rounded corners=2pt, minimum width=1.4cm, minimum height=.65cm},
+            bad/.style={peer, draw=Red2, fill=Red2!10},
+            gone/.style={bad, dashed, text=black!45},
+            overlay/.style={thick, black!40},
+            broken/.style={thick, dashed, Red2!70},
+            ok/.style={->, thick, Green3!65!black},
+            ko/.style={->, thick, Red2},
+            tag/.style={font=\footnotesize, inner sep=1.5pt},
+            issue/.style={tag, fill=black!2, text=Red2},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        % Resource discovery: the neighbors do not have X, and A does not know D
+        \begin{scope}[yshift=4.9cm]
+            \draw[panel] (0,0) rectangle (5.5,4.6);
+            \node[font=\bfseries] at (2.75,4.26) {Resource discovery};
+            \node[peer] (a) at (.95,2.4) {Peer A};
+            \node[tag, below=1pt] at (a.south) {wants $X$};
+            \node[peer] (b) at (3.1,3.4) {Peer B};
+            \node[peer] (c) at (3.1,1.4) {Peer C};
+            \node[peer, fill=green!30] (d) at (4.6,2.4) {Peer D};
+            \node[tag, below=1pt] at (d.south) {has $X$};
+            \draw[overlay] (a) -- (b);
+            \draw[overlay] (a) -- (c);
+            \draw[broken, ->] (a) -- (d) node[issue, midway] {\faIcon{question}};
+            \node[note] at (2.75,.5) {A knows only B and C.\\Who has $X$?};
+        \end{scope}
+        % Churn: the membership and the links keep changing
+        \begin{scope}[xshift=5.8cm, yshift=4.9cm]
+            \draw[panel] (0,0) rectangle (5.5,4.6);
+            \node[font=\bfseries] at (2.75,4.26) {Churn};
+            \node[peer] (a) at (1.2,3.2) {Peer A};
+            \node[gone] (b) at (4.3,3.2) {Peer B};
+            \node[tag, text=Red2, above=1pt] at (b.north) {leaves};
+            \node[peer] (c) at (1.2,1.6) {Peer C};
+            \node[peer, draw=blue!60!black, fill=blue!8] (d) at (4.3,1.6) {Peer D};
+            \node[tag, text=blue!60!black, below=1pt] at (d.south) {joins};
+            \draw[overlay] (a) -- (c);
+            \draw[broken] (a) -- (b) node[issue, midway] {\faIcon{times}};
+            \draw[broken] (c) -- (b) node[issue, midway] {\faIcon{times}};
+            \draw[thick, dashed, blue!60!black] (c) -- (d);
+            \node[note] at (2.75,.5) {Links must be repaired\\while the system runs.};
+        \end{scope}
+        % Trust: a peer may lie or refuse to contribute
+        \draw[panel] (0,0) rectangle (5.5,4.6);
+        \node[font=\bfseries] at (2.75,4.26) {Trust};
+        \node[peer] (a) at (.95,2.4) {Peer A};
+        \node[tag, below=1pt] at (a.south) {wants $X$};
+        \node[bad] (b) at (4.5,3.3) {Peer B};
+        \node[bad] (c) at (4.5,1.5) {Peer C};
+        \draw[ko] (b.west) -- (a.north east) node[issue, midway] {fake $X$};
+        \draw[ko] (a.south east) -- (c.west) node[issue, midway] {refused};
+        \node[note] at (2.75,.5) {B sends incorrect data,\\C does not contribute.};
+        % Availability: a replica survives the disconnection of a peer
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,4.6);
+            \node[font=\bfseries] at (2.75,4.26) {Availability};
+            \node[peer] (a) at (.95,2.4) {Peer A};
+            \node[tag, below=1pt] at (a.south) {wants $X$};
+            \node[gone] (b) at (4.35,3.3) {Peer B};
+            \node[tag, text=Red2, below=1pt] at (b.south) {has $X$, offline};
+            \node[peer, fill=green!30] (c) at (4.35,1.7) {Peer C};
+            \node[tag, below=1pt] at (c.south) {replica of $X$};
+            \draw[broken, ->] (b.west) -- (a.north east) node[issue, midway] {\faIcon{times}};
+            \draw[ok] (c.west) -- (a.south east) node[tag, fill=black!2, midway] {$X$};
+            \node[note] at (2.75,.5) {Without the replica on C,\\$X$ would be unavailable.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Problems introduced by P2P.} Without a dedicated provider, the peers themselves must find resources, tolerate departures, deal with untrusted participants and keep the data accessible.}
+    \label{fig:modeling-peer-to-peer-problems}
+\end{figure}
+
+\noindent
+A P2P architecture does \textbf{not} necessarily \textbf{eliminate central servers}. We distinguish between:
+\begin{itemize}
+    \item \important{Fully decentralized P2P}: peers collectively handle resource discovery, coordination and resource sharing.
+    \item \important{Hybrid P2P}: a central server handles discovery or coordination, while peers exchange resources directly.
+\end{itemize}
+For example, peer A asks a central server who possesses a file, but downloads it directly from peer B. If the \textbf{central server fails}, existing \textbf{file transfers} may \textbf{continue}, but \textbf{discovering} new resources may become \textbf{impossible}. Therefore, \hl{decentralizing resource sharing does not necessarily eliminate every single point of failure.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-decentralized-vs-hybrid-p2p}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            peer/.style={draw=Green3!65!black, fill=green!10, thick, rounded corners=2pt, minimum width=1.25cm, minimum height=.65cm},
+            server/.style={peer, draw=blue!60!black, fill=blue!25, minimum width=1.7cm},
+            failed/.style={server, draw=Red2, fill=Red2!10, text=black!45, dashed},
+            discovery/.style={<->, thick, blue!60!black},
+            transfer/.style={->, very thick, Green3!65!black},
+            tag/.style={font=\footnotesize, inner sep=1.5pt},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        % Common part: B has X and sends it directly to A in every scenario
+        \foreach \i/\t in {0/Fully decentralized, 1/Hybrid, 2/{Hybrid, server down}} {
+            \begin{scope}[xshift=\i*3.85cm]
+                \draw[panel] (0,0) rectangle (3.65,5);
+                \node[font=\footnotesize\bfseries] at (1.825,4.68) {\t};
+                \node[peer] (a\i) at (.75,1.75) {Peer A};
+                \node[peer, fill=green!30] (b\i) at (2.9,1.75) {Peer B};
+                \node[tag, below=1pt] at (a\i.south) {wants $X$};
+                \node[tag, below=1pt] at (b\i.south) {has $X$};
+                \draw[transfer] (b\i) -- (a\i) node[tag, midway, above] {$X$};
+            \end{scope}
+        }
+        % Fully decentralized: the peers themselves handle the discovery
+        \node[peer] (c) at (1.825,3.5) {Peer C};
+        \draw[discovery] (a0) -- (c);
+        \draw[discovery] (c) -- (b0);
+        \node[note] at (1.825,.55) {Peers handle both\\discovery and transfer.};
+        % Hybrid: a central index handles the discovery
+        \begin{scope}[xshift=3.85cm]
+            \node[server] (s) at (1.825,3.5) {\faIcon{server}\ Server};
+            \node[tag, text=blue!60!black, above=1pt] at (s.north) {index: B has $X$};
+            \draw[discovery] (a1) -- (s);
+            \node[note] at (1.825,.55) {The server only tells A\\where $X$ is.};
+        \end{scope}
+        % Hybrid with a failed server: no discovery, but transfers continue
+        \begin{scope}[xshift=7.7cm]
+            \node[failed] (f) at (1.825,3.5) {\faIcon{server}\ Server};
+            \node[tag, text=Red2, above=1pt] at (f.north) {failed};
+            \draw[thick, dashed, Red2!70] (a2) -- (f) node[midway, text=Red2, fill=black!2, inner sep=1.5pt] {\faIcon{times}};
+            \node[note] at (1.825,.55) {No new discoveries, but\\the transfer continues.};
+        \end{scope}
+        % Legend
+        \draw[discovery] (2.6,-.4) -- ++(.8,0) node[note, right] {Discovery};
+        \draw[transfer] (6.2,-.4) -- ++(.8,0) node[note, right] {Resource transfer};
+    \end{tikzpicture}
+    \caption{\textbf{Fully decentralized vs.\ hybrid P2P.} The resource is always transferred directly between peers. What changes is who handles discovery, and therefore what stops working when the central server fails.}
+    \label{fig:modeling-decentralized-vs-hybrid-p2p}
+\end{figure}
+
+\highspace
+\begin{takeawaysbox}
+    \begin{enumerate}
+        \item \textbf{Peers are both consumers and providers.} Roles are relative to an interaction, whereas in client-server they are fixed and the server can become a bottleneck and a single point of failure.
+
+        \item \textbf{In P2P, more participants can mean more resources.} New peers increase the demand, but they can also contribute processing, storage and bandwidth. This is a potential gain, not a guarantee of scalability or fault tolerance.
+
+        \item \textbf{Peers cooperate through an overlay network}, a logical network built on top of an existing one. Peers use it to discover resources.
+
+        \item \textbf{Four problems come with P2P.}
+            \begin{itemize}
+                \item \emph{Resource discovery}: who has the resource?
+                \item \emph{Churn}: what happens when peers join or leave?
+                \item \emph{Trust}: can we rely on the other peers?
+                \item \emph{Availability}: is the resource still accessible if its owner disconnects?
+            \end{itemize}
+
+        \item \textbf{P2P does not always mean ``no servers''.} In hybrid P2P, a central server handles discovery or coordination, while peers exchange resources directly. That server may still be a single point of failure.
+    \end{enumerate}
+\end{takeawaysbox}

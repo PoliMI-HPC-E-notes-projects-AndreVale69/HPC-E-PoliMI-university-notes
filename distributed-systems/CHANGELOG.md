@@ -43,6 +43,15 @@
     - add a figure on service discovery, showing a consumer switching to a compatible provider and what SOA does not guarantee
     - redesign the WSDL, SOAP, and UDDI figure around the question each standard answers for the consumer
     - streamline the service discovery benefits and adjust the page layout
+  - add `Peer-to-Peer Architecture`
+    - explain the scalability and fault tolerance limitations of client-server, with a figure and a file distribution example
+    - explain peers as both consumers and providers, and add a figure comparing client-server with peer-to-peer
+    - distinguish physical, logical, underlying, and overlay networks, and add a resource discovery example with a figure
+    - explain which resources peers can share, and add a file pieces example comparing the uploads of the source and of the peers
+    - explain why the resources at the edges of the network matter, and the potential aggregate upload capacity
+    - add a figure on resource discovery, churn, trust, and availability problems
+    - add a figure comparing fully decentralized with hybrid P2P, including a central server failure
+    - add a takeaways box summarizing the architecture
 - reformat the LaTeX sources and rebuild the notes PDF
 
 ---------------------

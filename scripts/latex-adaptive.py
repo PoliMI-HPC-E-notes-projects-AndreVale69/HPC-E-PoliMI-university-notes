@@ -29,7 +29,7 @@ def sha(path):
 
 
 def tools_key():
-    return {p.name: sha(p) for p in sorted([*SCRIPTS.glob("latex-*"), SCRIPTS / "pdftex-isolated-workers.py", SCRIPTS / "latex-shims" / "pdflatex"]) if p.is_file()}
+    return {p.name: sha(p) for p in sorted([*SCRIPTS.glob("latex-*"), SCRIPTS / "latex-shims" / "pdflatex"]) if p.is_file()}
 
 
 def environment_key():

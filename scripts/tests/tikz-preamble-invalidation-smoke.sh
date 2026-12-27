@@ -27,12 +27,12 @@ build() {
     fi
 }
 build stock LATEX_PREAMBLE=off
-build cached LATEX_PREAMBLE=auto LATEX_ISOLATED_WORKERS=on LATEX_JOBS=2
+build cached LATEX_PREAMBLE=auto LATEX_JOBS=2
 for mode in stock cached fresh; do
     sed -i 's/{Old label}/{New label}/' "$tmp/$mode/main.tex"
 done
 build stock LATEX_PREAMBLE=off
-build cached LATEX_PREAMBLE=auto LATEX_ISOLATED_WORKERS=on LATEX_JOBS=2
+build cached LATEX_PREAMBLE=auto LATEX_JOBS=2
 build fresh LATEX_PREAMBLE=off
 for mode in stock cached fresh; do
     pdftotext -layout "$tmp/$mode/tikz-cache/diagram.pdf" "$tmp/$mode.txt"

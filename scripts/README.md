@@ -243,10 +243,10 @@ changes:
 | Numerical Linear Algebra | 161/161 | Identical |
 | Total | 457/457 | Identical |
 
-Computing Infrastructures explicitly loads pict2e before cancel to satisfy
-the current TeX Live package dependency. The two previously failing courses
-now compile and match ordinary pdfLaTeX; earlier single-page layout
-differences were caused by pending preamble nodes, not missing fonts.
+The Computing Infrastructures comparison used a copy that loads pict2e before
+cancel. Until issue #4 is fixed, that document does not compile with cancel v2.4.
+Earlier single-page layout differences were caused by pending preamble nodes,
+not missing fonts.
 
 The earlier FOR comparison took 16.36 seconds with the ordinary renderer
 and 14.77 seconds with a warm automatic format (single measurements; format

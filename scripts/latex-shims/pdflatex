@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Put first in PATH by latex-build.sh. Only the TikZ externalization workers are
+# handled here, whether started by a running document or by the staged parallel
+# build; any other call is passed through.
+set -uo pipefail
+real=${LATEX_REAL_PDFLATEX:?must be set by latex-build.sh}
+figure=
+previous=
+for arg in "$@"; do
+    [[ "$previous" == -jobname ]] && figure=$arg
+    previous=$arg
+done
+if [[ "$figure" != tikz-cache/* ]]; then exec "$real" "$@"; fi
+# A worker typesets the whole document, so its \include commands would open and
+# truncate the section aux files that the running document, or another worker, is
+# still using.
+# Give it a private output directory with the same layout, and publish only the
+# figure. Input files are still found in the current directory.
+out=$(mktemp -d "${TMPDIR:-/tmp}/tikz-worker.XXXXXX") || exit 1
+trap 'rm -rf -- "$out"' EXIT
+find . -name '.?*' -prune -o -type d -print0 | (cd "$out" && xargs -0 mkdir -p --) || exit 1
+# An aux file left by an earlier build of this figure \@inputs those same
+# half-written section files, which is a fatal error. A figure does not need it.
+rm -f -- "$figure.aux"
+"$real" -output-directory="$out" "$@"
+status=$?
+if [[ -f "$out/$figure.log" ]]; then cp -- "$out/$figure.log" "$figure.log"; fi
+if (( status == 0 )) && [[ -s "$out/$figure.pdf" ]]; then
+    if [[ -f "$out/$figure.dpth" ]]; then cp -- "$out/$figure.dpth" "$figure.dpth"; fi
+    cp -- "$out/$figure.pdf" "$figure.pdf" && exit 0
+fi
+# TikZ stores the new checksum before calling the worker and only checks that a
+# PDF exists afterwards. Drop both, so that a failure stops the build instead of
+# leaving the old picture marked as up to date.
+rm -f -- "$figure.pdf"
+# In a staged build make still needs the checksum file to retry the target.
+[[ -n "${LATEX_STAGED:-}" ]] || rm -f -- "$figure.md5"
+echo "TikZ: figure $figure failed, see $figure.log" >&2
+(( status )) || status=1
+exit "$status"

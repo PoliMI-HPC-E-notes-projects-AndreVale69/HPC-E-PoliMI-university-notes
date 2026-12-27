@@ -19,7 +19,7 @@ MODES = ("stock", "staged", "isolated")
 
 def tool_hashes():
     return {p.name: bench.sha(p) for p in sorted(
-        [*SCRIPTS.glob("latex-*"), SCRIPTS / "pdftex-isolated-workers.py", Path(__file__)])
+        [*SCRIPTS.glob("latex-*"), SCRIPTS / "pdftex-isolated-workers.py", SCRIPTS / "latex-shims" / "pdflatex", Path(__file__)])
         if p.is_file()}
 
 

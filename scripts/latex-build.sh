@@ -33,6 +33,14 @@ if [[ "$isolated_workers" == on ]]; then
         exit 2
     fi
 fi
+# Every figure worker goes through latex-shims/pdflatex, so that it cannot read or
+# overwrite aux files used by the running document or by the other workers.
+# PATH is changed only for the given command: it is part of the state fingerprint.
+with_figure_shim() {
+    local real
+    real=$(command -v pdflatex)
+    PATH="$script_dir/latex-shims:$PATH" LATEX_REAL_PDFLATEX="$real" "$@"
+}
 cd "$(dirname -- "$doc")"
 file=$(basename -- "$doc")
 [[ "$file" == *.tex ]] || file+=.tex
@@ -69,7 +77,8 @@ stock_build() {
     rm -f -- ".latex-build-state/$stem.json"
     local force=()
     [[ "${LATEX_FORCE:-0}" == 1 ]] && force=(-g)
-    exec latexmk "${force[@]}" -pdf "-pdflatex=pdflatex %O %S" "${opts[@]}" "$file"
+    with_figure_shim latexmk "${force[@]}" -pdf "-pdflatex=pdflatex %O %S" "${opts[@]}" "$file"
+    exit
 }
 if ! preamble_kind=$(python3 "$preamble_helper" kind "$preamble_mode" "$file"); then
     stock_build
@@ -154,10 +163,10 @@ fi
 [[ "$mode" == format || "$mode" == ensure-format ]] && exit 0
 run_cached() {
     if [[ "$preamble_mode" != auto && -z "$fastdump_bin" ]]; then
-        "$@"
+        with_figure_shim "$@"
         return
     fi
-    if "$@"; then
+    if with_figure_shim "$@"; then
         return 0
     fi
     rm -f -- "$stamp"
@@ -223,6 +232,8 @@ prepare_tikz() (
     }
     stage_inputs
     cd "$stage"
+    # The shim keeps the checksum of a failed figure, which make needs to retry it.
+    export LATEX_STAGED=1
     mkdir -p tikz-cache
     worker_cache_ready=0
     worker_cache_failed=0
@@ -336,11 +347,13 @@ PYWORKER
                         echo "TikZ: dedicated precompiled worker format ($pending targets)"
                         cp -a tikz-cache latex-worker-generated-cache
                         worker_makefile=latex-worker-generated.makefile
+                        launch=(with_figure_shim)
                         if [[ "${LATEX_SECTION_WORKERS:-off}" == on ]] && python3 "$worker_helper" prepare "$stem" > "$stage/section-prepare.log" 2>&1; then
                             worker_makefile=.latex-section-workers/workers.makefile
+                            launch=()
                             echo "TikZ: isolated section-local workers"
                         fi
-                        if make --no-print-directory -j"$workers" -f "$worker_makefile" allimages > "$stage/make.log" 2>&1; then
+                        if "${launch[@]}" make --no-print-directory -j"$workers" -f "$worker_makefile" allimages > "$stage/make.log" 2>&1; then
                             built=1
                         else
                             worker_cache_ready=0
@@ -354,11 +367,11 @@ PYWORKER
                 fi
             fi
         fi
-        if (( ! built )) && ! make --no-print-directory -j"$workers" -f "$stem.makefile" allimages > "$stage/make.log" 2>&1; then
+        if (( ! built )) && ! with_figure_shim make --no-print-directory -j"$workers" -f "$stem.makefile" allimages > "$stage/make.log" 2>&1; then
             echo "TikZ: a worker failed; retrying remaining targets sequentially" >&2
             # Some TeX documents write shared aux files from external workers.
             # A serial retry is safer than publishing a partial cache.
-            if ! make --no-print-directory -j1 -f "$stem.makefile" allimages >> "$stage/make.log" 2>&1; then
+            if ! with_figure_shim make --no-print-directory -j1 -f "$stem.makefile" allimages >> "$stage/make.log" 2>&1; then
                 tail -25 "$stage/make.log" >&2
                 grep -n -A6 '^!' "$stage"/tikz-cache/*.log >&2 || true
                 exit 1

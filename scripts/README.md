@@ -119,6 +119,21 @@ attempts retry with conventional workers; a failed staged build reports an
 error instead of publishing an incomplete result. Not every arbitrary TeX
 externalization configuration is compatible.
 
+### Figure workers and auxiliary files
+
+A TikZ worker typesets the whole document, so its `\include` commands also open
+the section aux files. Without isolation it can read them half-written or
+truncate them while the running document, or another worker, is using them. The
+build then fails, or keeps an outdated figure: TikZ stores the new checksum
+before it calls the worker.
+
+`latex-shims/pdflatex` is placed first in `PATH` only for the commands that start
+figure workers, in the fast, full and default parallel builds. It gives each
+worker a private output directory and publishes only the finished figure. When a
+worker fails in a fast or full build, the cached PDF and checksum are removed and
+the build stops with an error. All other pdfLaTeX calls are passed through. The
+opt-in section and full-document isolation modes keep their own mechanisms.
+
 Experimental (explicit opt-in; validate output before relying on them):
 
 ```bash
@@ -1252,7 +1267,7 @@ native-box eligibility can be extended to full course documents.
 ## Development and validation
 
 Run `python3 -m unittest discover -s scripts/tests -p "test_*.py"` and
-`bash scripts/tests/smoke.sh` with the requirements installed. Tests use
+`bash scripts/tests/smoke.sh` and `bash scripts/tests/figure-shim-smoke.sh` with the requirements installed. Tests use
 disposable directories, not the course sources. The benchmark runner compares clean and warm builds, text extraction,
 document checkpoints and page rasters. Full-corpus and SyncTeX equivalence
 validation remain ongoing.

@@ -52,6 +52,10 @@
     - add a figure on resource discovery, churn, trust, and availability problems
     - add a figure comparing fully decentralized with hybrid P2P, including a central server failure
     - add a takeaways box summarizing the architecture
+  - add `Object-Oriented Architecture`
+    - explain how distributed objects expose methods through interfaces and communicate through remote invocation
+    - cover proxies, stubs, marshalling, and the role of middleware in making remote calls appear local
+  - disable `hypcap` for the WSDL, SOAP, and UDDI figure to resolve a caption warning
 - reformat the LaTeX sources and rebuild the notes PDF
 
 ---------------------

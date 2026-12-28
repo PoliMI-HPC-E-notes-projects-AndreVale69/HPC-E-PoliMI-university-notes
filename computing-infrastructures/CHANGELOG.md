@@ -9,6 +9,7 @@ Each version follows the Conventional Commits structure. For more information on
 
 <h2>Table of Contents</h2>
 
+- [v2.0.1](#v201)
 - [v2.0.0](#v200)
 - [v1.9.0](#v190)
 - [v1.8.0](#v180)
@@ -24,6 +25,15 @@ Each version follows the Conventional Commits structure. For more information on
 - [v0.3.0](#v030)
 - [v0.2.0](#v020)
 - [v0.1.0](#v010)
+
+--------------------
+
+### v2.0.1
+
+- fix the undefined heavy-load page reference in the January 13, 2025 exam (PR [#21](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/pull/21), closes [#10](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/issues/10)).
+- regenerate the PDF with the corrected reference.
+- load `pict2e` explicitly for compatibility with the updated `cancel` package in TeX Live 2026.
+- **First contribution:** thank you [@hailrakedofa](https://github.com/hailrakedofa) for your first contribution in [#21](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/pull/21)!
 
 --------------------
 

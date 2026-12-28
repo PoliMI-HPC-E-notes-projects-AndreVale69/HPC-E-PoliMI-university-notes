@@ -55,6 +55,12 @@
   - add `Object-Oriented Architecture`
     - explain how distributed objects expose methods through interfaces and communicate through remote invocation
     - cover proxies, stubs, marshalling, and the role of middleware in making remote calls appear local
+  - add `Event-Based Architecture`
+    - distinguish events from notifications and compare polling with notification
+    - explain publish/subscribe roles, topic-based and content-based subscriptions, and event-driven order processing
+    - illustrate communication properties, work queues, and space, synchronization, and time decoupling
+    - compare publish/subscribe with data-centered architectures and discuss delivery and infrastructure trade-offs
+    - add diagrams, examples, and a takeaways box
   - disable `hypcap` for the WSDL, SOAP, and UDDI figure to resolve a caption warning
 - reformat the LaTeX sources and rebuild the notes PDF
 

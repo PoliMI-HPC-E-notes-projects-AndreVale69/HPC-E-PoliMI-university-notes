@@ -61,6 +61,12 @@
     - illustrate communication properties, work queues, and space, synchronization, and time decoupling
     - compare publish/subscribe with data-centered architectures and discuss delivery and infrastructure trade-offs
     - add diagrams, examples, and a takeaways box
+  - add `Mobile Code Architecture`
+    - explain moving computation to data and the roles of code, resources, and computational components
+    - compare client-server, remote evaluation, code on demand, and mobile agents with examples and diagrams
+    - distinguish strong and weak mobility and explain the challenges of transferring execution state
+    - discuss flexibility, data transfer costs, and security risks for hosts and mobile code
+    - add a comparison table and a takeaways box
   - disable `hypcap` for the WSDL, SOAP, and UDDI figure to resolve a caption warning
 - reformat the LaTeX sources and rebuild the notes PDF
 

@@ -1,0 +1,356 @@
+\subsection{Mobile Code Architecture}\label{sec:modeling--mobile-code-architecture}
+
+Until now, the \textbf{components} of our systems have been \textbf{fixed on their hosts}, and only \textbf{data} traveled through the network. But imagine that a process needs to analyze a huge dataset stored on a remote machine. Instead of transferring the entire dataset to the process, \textbf{\emph{could we transfer the analysis algorithm to the machine that already has the data?}}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-moving-data-vs-moving-code}
+    % \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            host/.style={draw=black!35, fill=white, rounded corners=2pt},
+            run/.style={draw=orange!80!black, fill=orange!8, thick, rounded corners=2pt},
+            code/.style={draw=blue!60!black, fill=blue!10, thick, rounded corners=2pt, minimum width=1.35cm, minimum height=.6cm, font=\footnotesize},
+            data/.style={cylinder, shape border rotate=90, aspect=.25, draw=Green3!70!black, fill=green!10, thick, minimum width=1.35cm, minimum height=1.05cm, align=center, font=\footnotesize},
+            ghost/.style={densely dashed, fill=white, text=black!45},
+            lab/.style={font=\footnotesize, inner sep=3pt},
+            cost/.style={draw=#1, fill=#1!10, rounded corners=2pt, minimum width=5.2cm, minimum height=.95cm, align=center, font=\footnotesize}
+        ]
+        % common part: panel, the two hosts and the initial position of code and data
+        \foreach \i/\t/\a/\b in {0/Moving the data/run/host, 1/Moving the code/host/run} {
+            \begin{scope}[xshift=\i*5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,5.4);
+                \node[font=\bfseries, anchor=base] at (2.75,4.95) {\t};
+                \draw[\a] (.15,1.3) rectangle (1.85,4.7);
+                \draw[\b] (3.65,1.3) rectangle (5.35,4.7);
+                \node[font=\footnotesize\bfseries] at (1,4.45) {Host A};
+                \node[font=\footnotesize\bfseries] at (4.5,4.45) {Host B};
+                \node[code] (k\i) at (1,3.75) {\faIcon{file-code}\ Code};
+                \node[data] (d\i) at (4.5,2.55) {Data\\$100$ GB};
+            \end{scope}
+        }
+        % moving the data: the whole dataset is copied to A
+        \node[data, ghost] (c) at (1,2.55) {Copy};
+        \draw[->, line width=5pt, Red2!75, >={Stealth[length=3.5mm, width=5mm]}] (3.8,2.55) -- (1.72,2.55);
+        \node[lab, text=Red2, font=\footnotesize\bfseries] at (2.75,2.95) {100 GB};
+        \node[lab, text=orange!80!black] at (1,1.55) {\faIcon{cog}\ runs here};
+        \node[cost=Red2] at (2.75,.65) {Network: $100$ GB\\$\approx 13$ minutes at $1$ Gbit/s};
+        % moving the code: only the code and the result travel
+        \begin{scope}[xshift=5.8cm]
+            \node[code, ghost] (k) at (4.5,3.75) {\faIcon{file-code}\ Code};
+            \draw[->, thick, blue!65!black] (k1) -- (k) node[midway, above, lab] {code} node[midway, below, lab] {$10$ KB};
+            \node[draw=violet!65!black, densely dashed, thick, rounded corners=2pt, minimum width=1.35cm, minimum height=.6cm, font=\footnotesize, text=black!45] (r) at (1,2.55) {Result};
+            \draw[->, thick, violet!65!black] (3.8,2.55) -- (r) node[midway, above, lab] {result} node[midway, below, lab] {$1$ KB};
+            \node[lab, text=orange!80!black] at (4.5,1.55) {\faIcon{cog}\ runs here};
+            \node[cost=Green3!70!black] at (2.75,.65) {Network: $11$ KB\\$\approx 0.1$ ms at $1$ Gbit/s};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Moving the data vs moving the code.} The computation runs where the code and the data meet (in orange). If the code and the result are much smaller than the data, it is convenient to execute the code where the data is. The sizes are only indicative, and the times ignore the network latency.}
+    \label{fig:modeling-moving-data-vs-moving-code}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{laptop-code} \textbf{Moving the Computation}}
+\end{flushleft}
+\definition{Mobile Code Architecture} is an architectural style based on the \hl{ability to relocate the components of a distributed application at run-time.} We can move \textbf{only the code}, or \textbf{both the code and the state} of its execution.
+
+\highspace
+To understand the possible models, we distinguish the \textbf{three ingredients of a computation}:
+\begin{itemize}
+    \item \definition{Know-How}: the \textbf{code}, i.e., the \hl{instructions} that describe \emph{how} to perform the task.
+    \item \definition{Resources}: \hl{what the code \textbf{needs}} to perform the task, such as data, files or devices.
+    \item \definition{Computational Component}: the \hl{entity that \textbf{executes} the code,} together with its \textbf{execution state} (e.g., program counter, stack and values of the variables).
+\end{itemize}
+A computation can take place only when the \hl{three ingredients are at the same site.} Therefore, the question is: \emph{\textbf{who has what at the beginning, and what do we move?}}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-mobile-code-ingredients}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            site/.style={draw=black!35, fill=white, rounded corners=2pt},
+            it/.style={thick, rounded corners=2pt, minimum width=1.6cm, minimum height=1cm, align=center, font=\footnotesize, inner sep=1pt},
+            code/.style={it, draw=blue!60!black, fill=blue!10},
+            res/.style={it, draw=Green3!70!black, fill=green!10},
+            comp/.style={it, draw=orange!80!black, fill=orange!14},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \newcommand{\cake}[1]{{\scriptsize\itshape #1}}
+        % ingredients at different sites: nothing can be executed
+        \draw[panel] (0,0) rectangle (5.5,4.1);
+        \node[font=\bfseries, anchor=base] at (2.75,3.68) {Ingredients apart};
+        \draw[site] (.15,.65) rectangle (2.05,3.5);
+        \draw[site] (3.45,.65) rectangle (5.35,3.5);
+        \node[font=\footnotesize\bfseries] at (1.1,3.27) {Site A};
+        \node[font=\footnotesize\bfseries] at (4.4,3.27) {Site B};
+        \node[code] at (1.1,2.5) {Code\\\cake{recipe}};
+        \node[comp] at (1.1,1.3) {Component\\\cake{cook}};
+        \node[res] at (4.4,1.9) {Resources\\\cake{oven, flour}};
+        \draw[thick, densely dashed, Red2] (2.05,1.9) -- (3.45,1.9);
+        \node[text=Red2, fill=black!2, inner sep=2pt, font=\large] at (2.75,1.9) {\faIcon{times}};
+        \node[note] at (2.75,.33) {The computation cannot start.};
+        % ingredients at the same site: the component executes the code on the resources
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,4.1);
+            \node[font=\bfseries, anchor=base] at (2.75,3.68) {Ingredients together};
+            \draw[site] (.15,.65) rectangle (5.35,3.5);
+            \node[font=\footnotesize\bfseries] at (2.75,3.27) {Same site (A or B)};
+            \node[code] (k) at (1.05,2.5) {Code\\\cake{recipe}};
+            \node[comp] (c) at (2.75,2.5) {Component\\\cake{cook}};
+            \node[res] (r) at (4.45,2.5) {Resources\\\cake{oven, flour}};
+            \node[draw=violet!65!black, fill=violet!12, thick, rounded corners=2pt, minimum width=2.9cm, minimum height=.55cm, font=\footnotesize] (x) at (2.75,1.15) {\faIcon{cog}\ Computation};
+            \foreach \n/\p in {k/-.9,c/0,r/.9} \draw[->, thick, black!55] (\n.south) -- ([xshift=\p cm]x.north);
+            \node[note] at (2.75,.33) {The component executes the code.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The three ingredients of a computation.} If one of them is at another site, something must move before the computation can start.}
+    \label{fig:modeling-mobile-code-ingredients}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{random} \textbf{The Four Mobile Code Paradigms}}
+\end{flushleft}
+There are \textbf{four paradigms}, depending on \hl{\emph{where} the ingredients are} and \hl{\emph{what} is moved.} To remember them, imagine that Alice (site A) wants a \textbf{chocolate cake} and Bob (site B) is a friend. The \textbf{recipe} is the \emph{know-how} (i.e., the code), the \textbf{oven and the ingredients} are the \emph{resources}, and the \textbf{cook} is the \emph{computational component}.
+\begin{enumerate}
+    \item \definition{Client-Server}: \dquotes{\emph{Please, make me a chocolate cake}}. Bob has the recipe and the oven, so Bob cooks. \hl{A sends a request, B executes its own code and returns the result.} No code moves; we use this paradigm as a \textbf{reference}.
+
+        \textcolor{Green4}{\textbf{Example}}: we ask an image service to resize a picture with its own algorithm.
+
+    \item \definition{Remote Evaluation (REV)}: \dquotes{\emph{Please, make me a chocolate cake. Here is the recipe}}. Alice has the recipe, but Bob has the oven. \hl{A sends the code to B, B executes it on its own resources and returns the result.}
+
+        \textcolor{Green4}{\textbf{Example}}: we send an SQL query to a database server. The query is a small program that is executed next to the data, and only the result comes back.
+
+    \item \definition{Code on Demand (COD)}: \dquotes{\emph{Please, tell me the recipe}}. Alice has the oven, but not the recipe. \hl{A asks B for the code, then executes it locally on its own resources.}
+
+        \textcolor{Green4}{\textbf{Example}}: a browser downloads JavaScript from a web server and executes it. It is the optional constraint of REST that we have already seen (\autopageref{sec:modeling--rest-architectural-style--rest-architectural-constraints--code-on-demand-optional}).
+
+    \item \definition{Mobile Agent}: \dquotes{\emph{Here I am! Can I use your oven?}}. Alice has the recipe, but not the oven. However, Alice can go to Bob's house and cook there. \hl{The component itself moves from A to B, with its code and its state, and continues its execution there.}
+
+        \textcolor{Green4}{\textbf{Example}}: an agent visits several machines, collects statistics on each of them and brings the results home.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-mobile-code-paradigms}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, fill=black!2, rounded corners=3pt, thick},
+            site/.style={draw=black!35, fill=white, rounded corners=2pt},
+            it/.style={thick, rounded corners=2pt, minimum width=1.45cm, minimum height=.5cm, font=\footnotesize, inner sep=1pt},
+            code/.style={it, draw=blue!60!black, fill=blue!10},
+            res/.style={it, draw=Green3!70!black, fill=green!10},
+            comp/.style={it, draw=orange!80!black, fill=orange!14},
+            ghost/.style={dashed, fill=white},
+            a/.style={->, thick, violet!65!black},
+            lab/.style={font=\footnotesize, midway, inner sep=2pt}
+        ]
+        \foreach \x/\y/\t in {0/5/{1. Client-server}, 5.8/5/{2. Remote evaluation}, 0/0/{3. Code on demand}, 5.8/0/{4. Mobile agent}} {
+            \draw[panel] (\x,\y) rectangle ++(5.5,4.7);
+            \node[font=\bfseries] at (\x+2.75,\y+4.38) {\t};
+            \draw[site] (\x+.15,\y+1.45) rectangle ++(1.7,2.6);
+            \draw[site] (\x+3.65,\y+1.45) rectangle ++(1.7,2.6);
+            \node[font=\footnotesize\bfseries] at (\x+1,\y+3.82) {Site A};
+            \node[font=\footnotesize\bfseries] at (\x+4.5,\y+3.82) {Site B};
+        }
+        % 1. Client-server
+        \node[code] at (4.5,8.3) {Code};
+        \node[res] at (4.5,7.6) {Resources};
+        \node[comp] at (4.5,6.9) {Component};
+        \draw[a] (1.85,8.1) -- (3.65,8.1) node[lab, above] {request};
+        \draw[a] (3.65,7.1) -- (1.85,7.1) node[lab, below] {result};
+        \node[font=\footnotesize, text=black!70, align=center] at (2.75,5.7) {Executed on B.\\No code moves.};
+        % 2. Remote evaluation
+        \begin{scope}[xshift=5.8cm]
+            \node[code] (k) at (1,8.3) {Code};
+            \node[code, ghost] (k2) at (4.5,8.3) {Code};
+            \node[res] at (4.5,7.6) {Resources};
+            \node[comp] at (4.5,6.9) {Component};
+            \draw[a, blue!65!black, very thick] (k) -- (k2) node[lab, above] {code};
+            \draw[a] (3.65,7.1) -- (1.85,7.1) node[lab, below] {result};
+            \node[font=\footnotesize, text=black!70, align=center] at (2.75,5.7) {Executed on B.\\The code goes to the resources.};
+        \end{scope}
+        % 3. Code on demand
+        \node[code, ghost] (c2) at (1,3.3) {Code};
+        \node[res] at (1,2.6) {Resources};
+        \node[comp] (cc) at (1,1.9) {Component};
+        \node[code] (c1) at (4.5,3.3) {Code};
+        \draw[a] (1.85,2.1) -- (3.65,2.1) node[lab, below] {request};
+        \draw[a, blue!65!black, very thick] (c1) -- (c2) node[lab, above] {code};
+        \node[font=\footnotesize, text=black!70, align=center] at (2.75,.7) {Executed on A.\\The code comes from B.};
+        % 4. Mobile agent
+        \begin{scope}[xshift=5.8cm]
+            \node[code] at (1,3.3) {Code};
+            \node[comp] at (1,1.9) {Component};
+            \node[code, ghost] at (4.5,3.3) {Code};
+            \node[res] at (4.5,2.6) {Resources};
+            \node[comp, ghost] at (4.5,1.9) {Component};
+            \draw[a, orange!80!black, very thick] (1.85,2.6) -- (3.65,2.6) node[lab, above] {migration} node[lab, below, align=center] {code\\+ state};
+            \node[font=\footnotesize, text=black!70, align=center] at (2.75,.7) {It starts on A and\\continues on B.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The four paradigms.} Boxes show where the ingredients are at the beginning, dashed boxes show what arrives later. In every paradigm, the three ingredients end up at the same site, which is where the execution takes place.}
+    \label{fig:modeling-mobile-code-paradigms}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{@{}l c c l c@{}}
+        \toprule
+        \textbf{Paradigm} & \textbf{Code} & \textbf{Resources} & \textbf{What moves?} & \textbf{Runs on}\\
+        \midrule
+        Client-server & B & B & Only data & B\\ [.2em]
+        Remote evaluation & A & B & Code $A \to B$ & B\\ [.2em]
+        Code on demand & B & A & Code $B \to A$ & A\\ [.2em]
+        Mobile agent & A & B & Component $A \to B$ & B\\
+        \bottomrule
+    \end{tabular}
+    \caption{Mobile code paradigms. The columns \emph{Code} and \emph{Resources} show the \emph{initial} location.}
+    \label{tab:modeling-mobile-code-paradigms}
+\end{table}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{What is the difference between remote evaluation and a mobile agent?}} In both cases, the code of A is executed on B. However, in remote evaluation \textbf{only the code moves}: B executes it, while A remains where it is and waits for the result. With a mobile agent, the \textbf{running component itself moves}, so nothing has to remain on A.
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{sync-alt} \textbf{Strong and Weak Mobility}}
+\end{flushleft}
+Mobile code \textbf{technologies are classified} according to \emph{what they are able to move}:
+\begin{itemize}
+    \item \definition{Strong Mobility} is the ability to \hl{migrate both the \textbf{code} and the \textbf{execution state}} of a running component. The component is suspended, transferred and \textbf{resumed exactly where it was}. Very few systems provide it, usually research prototypes.
+
+    \item \definition{Weak Mobility} is the ability to \hl{move only the \textbf{code}}, possibly with some initialization data. At the destination, the code \textbf{starts from an entry point}. It is provided by mainstream systems such as Java, .NET and the Web.
+\end{itemize}
+
+\highspace
+\begin{examplebox}[: Migrating a Running Loop]
+    Suppose that a process is executing this loop, and we decide to move it to another host when \texttt{i} is $400$:
+\begin{lstlisting}[language=Python]
+total = 0
+for i in range(1000):
+    total += compute(i)
+\end{lstlisting}
+    \begin{center}
+        \tikzsetnextfilename{modeling-strong-vs-weak-mobility}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                run/.style={line width=6pt, #1},
+                axis/.style={black!35, thick},
+                mig/.style={->, very thick, violet!65!black},
+                lab/.style={font=\footnotesize}
+            ]
+            \foreach \y/\t in {3.4/Strong mobility, 0/Weak mobility} {
+                \node[font=\bfseries, anchor=west] at (-1.3,\y+1.85) {\t};
+                \node[lab, anchor=east] at (-.1,\y+1.2) {Host A};
+                \node[lab, anchor=east] at (-.1,\y) {Host B};
+                \draw[axis] (0,\y+1.2) -- (10,\y+1.2);
+                \draw[axis] (0,\y) -- (10,\y);
+                \draw[run=blue!35] (0,\y+1.2) -- (3,\y+1.2);
+                \node[lab] at (1.5,\y+1.5) {\texttt{i} = 0 ... 399};
+            }
+            \draw[mig] (3,4.6) -- (3.8,3.45) node[midway, right=2pt, lab] {code + execution state};
+            \draw[run=green!50] (3.8,3.4) -- (8.3,3.4);
+            \node[lab] at (6.05,3.08) {\texttt{i} = 400 ... 999};
+            \draw[mig] (3,1.2) -- (3.8,.05) node[midway, right=2pt, lab] {only the code};
+            \draw[run=red!35] (3.8,0) -- (6.8,0);
+            \node[lab, text=Red2] at (5.3,-.32) {\texttt{i} = 0 ... 399 again};
+            \draw[run=green!50] (6.8,0) -- (9.8,0);
+            \node[lab] at (8.3,-.32) {\texttt{i} = 400 ...};
+            \draw[->, thick, black!60] (0,-.8) -- (10,-.8) node[right, lab] {time};
+        \end{tikzpicture}
+    \end{center}
+    \begin{itemize}
+        \item With \textbf{strong mobility}, the system transfers the program counter, the stack and the variables. The loop does not even notice that it has been moved.
+        \item With \textbf{weak mobility}, the loop restarts from the beginning, unless the \textbf{programmer} explicitly saves \texttt{i} and \texttt{total}, sends them with the code, and writes the code so that it can start from them.
+    \end{itemize}
+    The difference is \textbf{who} takes care of the execution state: the system or the programmer.
+\end{examplebox}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Why is strong mobility so rare?}} Because a running component is connected to its environment. It may have open files, sockets or references to local devices, which \textbf{cannot simply be copied} to another host. Moreover, the \hl{destination must be able to interpret the saved execution state.}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{balance-scale} \textbf{Mobile Code in Practice}}
+\end{flushleft}
+\textcolor{Green3}{\faIcon{check}} The main advantage is \textcolor{Green3}{\textbf{flexibility}}. Since code can be moved at run-time:
+\begin{itemize}
+    \item \textbf{New versions} of a component can be uploaded \textbf{without stopping} the application.
+    \item Existing components can be \textbf{enriched} with new functionalities.
+    \item New \textbf{services} can be easily added.
+    \item Existing services can be \textbf{adapted} to the needs of the client.
+\end{itemize}
+In addition, as we saw at the beginning of this section, \hl{moving a small piece of code can be much} \textcolor{Green3}{\textbf{cheaper}} than moving a large amount of data.
+
+\highspace
+\textcolor{Red2}{\faIcon{times}} The main drawback is \textcolor{Red2}{\textbf{security}}, which is \hl{very difficult to guarantee.} The problem has two sides:
+\begin{itemize}
+    \item[\textcolor{Red2}{\faIcon{bug}}] \textbf{Malicious code}: a \hl{host executes code written by someone else,} which may read private data or consume all the resources. The usual defenses are to verify \textbf{who} wrote the code (digital signatures) and to \textbf{limit} what it can do (\definition{Sandboxing}, as browsers do with JavaScript).
+    \item[\textcolor{Red2}{\faIcon{server}}] \textbf{Malicious host}: the \hl{host completely controls the execution,} so it can read or modify the code and the state of a visiting agent. This side is even harder, because \hl{the code cannot protect itself from the machine that executes it.}
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-mobile-code-security}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            good/.style={draw=Green3!70!black, fill=green!10, thick, rounded corners=2pt, minimum height=.7cm, align=center, font=\footnotesize},
+            bad/.style={draw=Red2, fill=Red2!12, thick, rounded corners=2pt, minimum height=.7cm, align=center, font=\footnotesize},
+            att/.style={->, thick, Red2},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \draw[panel] (0,0) rectangle (5.5,4.5);
+        \node[font=\bfseries] at (2.75,4.16) {Malicious code};
+        \draw[draw=Green3!70!black, fill=green!4, thick, rounded corners=3pt] (.4,1.2) rectangle (5.1,3.75);
+        \node[font=\footnotesize\bfseries, text=Green3!65!black] at (2.75,3.48) {Host};
+        \node[bad, minimum width=1.5cm] (m) at (1.4,2.35) {\faIcon{bug}\ Code};
+        \node[good, minimum width=1.7cm] (d) at (3.95,2.85) {Private data};
+        \node[good, minimum width=1.7cm] (r) at (3.95,1.75) {CPU, memory};
+        \draw[att] (m) -- (d.west);
+        \draw[att] (m) -- (r.west);
+        \node[note] at (2.75,.6) {The code attacks the host.\\Defense: signatures, sandbox.};
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,4.5);
+            \node[font=\bfseries] at (2.75,4.16) {Malicious host};
+            \draw[draw=Red2, fill=Red2!4, thick, rounded corners=3pt] (.4,1.2) rectangle (5.1,3.75);
+            \node[font=\footnotesize\bfseries, text=Red2] at (2.75,3.48) {\faIcon{bug}\ Host};
+            \node[good, minimum width=1.9cm, minimum height=1.2cm] (g) at (3.8,2.3) {Agent\\code + state};
+            \node[font=\footnotesize, text=Red2, align=center] (x) at (1.35,2.3) {read,\\modify};
+            \draw[att] (x) -- (g);
+            \node[note] at (2.75,.6) {The host attacks the code.\\Defense: very difficult.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The two sides of mobile code security.} We must protect the host from the code, but also the code from the host.}
+    \label{fig:modeling-mobile-code-security}
+\end{figure}
+
+\newpage
+
+\begin{takeawaysbox}
+    \begin{enumerate}
+        \item \textbf{Mobile code moves the computation, not only the data.} It relocates the components of an application at run-time.
+
+        \item \textbf{A computation needs three ingredients at the same site}: know-how (the code), resources and a computational component.
+
+        \item \textbf{Four paradigms, one chocolate cake.}
+            \begin{itemize}
+                \item \emph{Client-server}: make me a cake.
+                \item \emph{Remote evaluation}: make me a cake, here is the recipe.
+                \item \emph{Code on demand}: tell me the recipe.
+                \item \emph{Mobile agent}: here I am, can I use your oven?
+            \end{itemize}
+
+        \item \textbf{Strong mobility moves code and execution state, weak mobility only code.} The first is rare; the second is common (Java, .NET, the Web).
+
+        \item \textbf{Great flexibility, difficult security.} We must protect the host from the code and the code from the host.
+    \end{enumerate}
+\end{takeawaysbox}

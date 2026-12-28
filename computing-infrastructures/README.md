@@ -10,7 +10,7 @@ The notes are taken from the books required for the course:
 - E.D. Lazowska. _Quantitative System Performance: Computer System Analysis Using Queueing Network Models_. Prentice-Hall, 1984.
 - Course slides.
 
-You can view/download the latest PDF (**v2.0.1**) [here](notes/computing-infrastructures.pdf). In the [notes folder](notes/), you can also see the source code.
+You can view/download the PDF [here](notes/computing-infrastructures.pdf). In the [notes folder](notes/), you can also see the source code.
 
 In the [CHANGELOG](CHANGELOG.md) file you can see the changes made to each version of the PDF file. The versioning can be helpful if you want to understand if there are any new features/fixes in the file.
 

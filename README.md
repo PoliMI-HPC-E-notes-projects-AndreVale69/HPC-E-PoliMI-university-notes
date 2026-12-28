@@ -86,7 +86,7 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
         <td><a href="https://aunicalogin.polimi.it/aunicalogin/getservizio.xml?id_servizio=167&evn_didattica=evento&k_doc=120425" target="_blank">Palermo Gianluca</a></td>
         <td><ul>
             <li><a href="computing-infrastructures">Course Details</a></li>
-            <li><a href="computing-infrastructures/notes/computing-infrastructures.pdf">PDF v2.0.0</a></li>
+            <li><a href="computing-infrastructures/notes/computing-infrastructures.pdf">PDF v2.0.1</a></li>
         </ul></td>
     </tr>
     <tr>

@@ -97,7 +97,7 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
         </td>
         <td><ul>
             <li><a href="distributed-systems">Course Details</a></li>
-            <li><a href="distributed-systems/notes/distributed-systems.pdf">PDF v0.1.0</a></li>
+            <li><a href="distributed-systems/notes/distributed-systems.pdf">PDF v0.2.0</a></li>
         </ul></td>
     </tr>
     <tr>

@@ -74,6 +74,16 @@
     - explain why a solution for asynchronous systems also works in synchronous ones, but not the opposite
     - add the Pepperland example, separating the agreement on who leads from charging together, with a numerical example of the best and worst case
     - add figures, comparison tables, and a takeaways box
+  - add `Failure Model`
+    - distinguish omission, Byzantine, and timing failures in processes and channels, and compare crash with fail-stop
+    - explain the Byzantine Generals Problem, the origin of its name, and why it is a failure model
+    - explain failure detection with heartbeats and timeouts, and why it is only a suspicion in asynchronous systems
+    - add the Two Generals Problem, with a proof by contradiction that it is unsolvable
+    - introduce the consensus problem and its agreement, validity, and termination properties
+    - explain the FLP impossibility theorem, its intuition, and how it differs from the Two Generals Problem
+    - discuss how real systems reach consensus by changing the assumptions or reducing the guarantees, with a majority quorum example
+    - add figures, examples, and a takeaways box
+  - add a proof box style
   - disable `hypcap` for the WSDL, SOAP, and UDDI figure to resolve a caption warning
 - reformat the LaTeX sources and rebuild the notes PDF
 

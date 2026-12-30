@@ -1,0 +1,567 @@
+\subsection{Data-Centered Architecture}\label{sec:modeling--data-centered-architecture}
+
+In both client-server and object-oriented architectures, a component invokes operations exposed by \textbf{another component}, so it must know \textbf{whom to call}. \emph{\textbf{But what if we want several processes to collaborate without talking to each other directly?}}
+
+\highspace
+Imagine a group of workers processing independent tasks. A producer creates the tasks, and any available worker should be able to take one and execute it. The producer does not need to know \textbf{which} worker will do the job, or even \textbf{whether} a worker is currently running. It is like a board on the wall: someone pins a note, and someone else takes it.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{database} \textbf{The Shared Repository}}
+\end{flushleft}
+\definition{Data-Centered Architecture} is an architectural style in which \hl{distributed components communicate and coordinate their activities through a common repository of data.} Instead of sending information to a specific process, a component \textbf{adds} it to the repository; the other components obtain it by \textbf{copying} it (the data remains there) or by \textbf{taking} it (the data is removed).
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-data-centered-repository}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=2.2cm, minimum height=.8cm, align=center},
+            repo/.style={draw=Green3!70!black, fill=green!10, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.85cm},
+            work/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.85cm},
+            data/.style={draw=orange!80!black, fill=orange!25, thick, rounded corners=1pt, font=\footnotesize, minimum width=.95cm, minimum height=.45cm, inner sep=1pt},
+            gone/.style={data, draw=black!40, fill=white, dashed, text=black!50},
+            a/.style={->, thick, violet!65!black},
+            lab/.style={font=\footnotesize, midway},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        % Top: the components interact only through the repository
+        \node[cylinder, shape border rotate=90, aspect=.27, draw=Green3!70!black, fill=green!10, thick, minimum width=3.1cm, minimum height=1.5cm, align=center] (r) at (5.65,6.2) {Shared\\repository};
+        \node[p] (p1) at (1.2,6.2) {Producer};
+        \node[p] (p2) at (10.1,6.95) {Worker 1};
+        \node[p] (p3) at (10.1,5.45) {Worker 2};
+        \draw[a] (p1) -- (r) node[lab, above] {add};
+        \draw[a] (r.east |- 0,6.4) -- (p2.west) node[lab, above, sloped] {copy};
+        \draw[a] (r.east |- 0,6) -- (p3.west) node[lab, below, sloped] {take};
+        % Bottom: state of the repository and of the worker, before and after each operation
+        \begin{scope}[xshift=0cm]
+            \draw[panel] (0,0) rectangle (5.5,4.7);
+            \node[font=\bfseries] at (2.75,4.36) {Copy};
+            \node[font=\footnotesize] at (2.1,3.85) {Repository};
+            \node[font=\footnotesize] at (4.5,3.85) {Worker};
+            \node[font=\footnotesize\bfseries] at (.68,3.15) {Before};
+            \node[font=\footnotesize\bfseries] at (.68,1.75) {After};
+            \node[repo] (rb) at (2.1,3.15) {};
+            \node[work] (wb) at (4.5,3.15) {};
+            \node[repo] (ra) at (2.1,1.75) {};
+            \node[work] (wa) at (4.5,1.75) {};
+            \node[data] at (rb) {task};
+            \node[gone] at (wb) {empty};
+            \node[data] at (ra) {task};
+            \node[data] at (wa) {task};
+            \draw[a] (rb) -- (wb) node[lab, above] {copy};
+            \draw[densely dotted, thick, black!35] (.2,2.45) -- (5.3,2.45);
+            \node[note] at (2.75,.6) {The task \textbf{remains} in the repository:\\other workers can obtain it too.};
+        \end{scope}
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,4.7);
+            \node[font=\bfseries] at (2.75,4.36) {Take};
+            \node[font=\footnotesize] at (2.1,3.85) {Repository};
+            \node[font=\footnotesize] at (4.5,3.85) {Worker};
+            \node[font=\footnotesize\bfseries] at (.68,3.15) {Before};
+            \node[font=\footnotesize\bfseries] at (.68,1.75) {After};
+            \node[repo] (rb) at (2.1,3.15) {};
+            \node[work] (wb) at (4.5,3.15) {};
+            \node[repo] (ra) at (2.1,1.75) {};
+            \node[work] (wa) at (4.5,1.75) {};
+            \node[data] at (rb) {task};
+            \node[gone] at (wb) {empty};
+            \node[gone] at (ra) {empty};
+            \node[data] at (wa) {task};
+            \draw[a] (rb) -- (wb) node[lab, above] {take};
+            \draw[densely dotted, thick, black!35] (.2,2.45) -- (5.3,2.45);
+            \node[note] at (2.75,.6) {The task \textbf{leaves} the repository:\\nobody else can obtain it.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Data-centered architecture.} The common repository is the only point of interaction between the components, which never call each other (top). In both cases the worker obtains the task, but \textbf{copying} leaves the original in the repository, whereas \textbf{taking} removes it (bottom).}
+    \label{fig:modeling-data-centered-repository}
+\end{figure}
+
+\noindent
+The repository has three typical \textbf{characteristics}:
+\begin{itemize}
+    \item[\textcolor{DodgerBlue3}{\faIcon{pause-circle}}] It is usually \textcolor{DodgerBlue3}{\textbf{passive}}: it never takes the initiative, it \textbf{only responds} to the operations requested by the components.
+    \item[\textcolor{DarkOrange3}{\faIcon{network-wired}}] It is usually \textcolor{DarkOrange3}{\textbf{accessed through RPC}} (\autopageref{sec:modeling--object-oriented-architecture}). The \hl{repository can be a single server or a set of cooperating servers:} it is \emph{logically} shared, even if it is \emph{physically} distributed.
+    \item[\textcolor{Green3}{\faIcon{lock}}] \textcolor{Green3}{\textbf{Access}} to it is usually \textcolor{Green3}{\textbf{synchronized}}. If 2 workers try to take the same task at the same time, the repository must \hl{guarantee that only one of them succeeds.}
+\end{itemize}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Is it just shared memory?}} No. In shared memory, the processes run on the \textbf{same machine} and access the \textbf{same memory cells}. Here, the participants can run on \textbf{different machines}, and the shared space is an \textbf{abstraction} implemented by the repository and its communication interface.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{th-large} \textbf{Linda and Tuple Spaces}}
+\end{flushleft}
+\definition{Linda} is the \textbf{best-known data-centered model}. It was proposed in the 1980s by Nicholas Carriero and David Gelernter, mostly for \textbf{parallel computing}. Its ideas were later adopted by distributed systems such as IBM TSpaces, Sun JavaSpaces and GigaSpaces. It is \textbf{based on three concepts}:
+\begin{itemize}
+    \item A \definition{Tuple} is an \hl{ordered sequence of typed fields}, for example:
+        \begin{equation*}
+            t = \langle \text{\texttt{Italy}},\ \text{\texttt{Milan}},\ 18 \rangle
+        \end{equation*}
+        This tuple has two string fields and one integer field. The order and the types of the fields matter.
+
+    \item A \definition{Tuple Space} is a \hl{persistent and globally \textbf{shared space} in which processes can \textbf{insert}, \textbf{read} and \textbf{remove} tuples.} The same tuple can appear several times.
+
+    \item A \definition{Pattern} (or \definition{Template}) is a \hl{description of the tuple we are looking for.} Each field is either an \textbf{actual value} (it must be equal) or a \textbf{typed placeholder} (any value of that type is accepted).
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-linda-concepts}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            cell/.style={thick, minimum width=1.3cm, minimum height=.55cm, font=\footnotesize\ttfamily, inner sep=1pt},
+            field/.style={cell, draw=orange!80!black, fill=orange!14},
+            pat/.style={cell, draw=violet!65!black, fill=violet!13},
+            hole/.style={pat, dashed, fill=white},
+            tuple/.style={draw=black!45, fill=white, thick, rounded corners=2pt, minimum width=3cm, minimum height=.5cm, font=\footnotesize\ttfamily, inner sep=2pt},
+            match/.style={tuple, draw=Green3!70!black, fill=green!16},
+            type/.style={font=\footnotesize, anchor=west, text=black!70},
+            a/.style={->, very thick, violet!65!black},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        % Left: a tuple is an ordered sequence of typed fields
+        \draw[panel] (0,0) rectangle (3.1,4.6);
+        \node[font=\bfseries] at (1.55,4.25) {Tuple};
+        \node[field] at (.9,3.3) {Italy};
+        \node[field] at (.9,2.75) {Milan};
+        \node[field] at (.9,2.2) {18};
+        \node[type] at (1.7,3.3) {String};
+        \node[type] at (1.7,2.75) {String};
+        \node[type] at (1.7,2.2) {Integer};
+        \node[note] at (1.55,.65) {\textbf{What} we store:\\ordered, typed fields.};
+        % Center: the space contains the tuples of all the processes
+        \draw[draw=Green3!70!black, fill=green!5, thick, rounded corners=8pt] (3.95,0) rectangle (7.35,4.6);
+        \node[font=\bfseries] at (5.65,4.25) {Tuple space};
+        \node[match] (t1) at (5.65,3.55) {<Italy, Milan, 18>};
+        \node[tuple] (t2) at (5.65,2.95) {<USA, Boston, 9>};
+        \node[match] (t3) at (5.65,2.35) {<Italy, Rome, 24>};
+        \node[tuple] (t4) at (5.65,1.75) {<Italy, Pisa>};
+        \node[note] at (5.65,.65) {\textbf{Where} we store it:\\shared by all processes.};
+        % Right: the pattern describes the content of the tuple we want
+        \draw[panel] (8.2,0) rectangle (11.3,4.6);
+        \node[font=\bfseries] at (9.75,4.25) {Pattern};
+        \node[pat] at (9.05,3.3) {Italy};
+        \node[hole] at (9.05,2.75) {?String};
+        \node[hole] at (9.05,2.2) {?Integer};
+        \node[type] at (9.85,3.3) {exact};
+        \node[type] at (9.85,2.75) {any value};
+        \node[type] at (9.85,2.2) {any value};
+        \node[note] at (9.75,.65) {\textbf{How} we find it:\\by its content.};
+        % Interactions
+        \draw[a] (3.1,2.75) -- (3.95,2.75) node[midway, above, font=\footnotesize] {write};
+        \draw[a] (8.2,2.75) -- (7.35,2.75) node[midway, above, font=\footnotesize] {search};
+    \end{tikzpicture}
+    \caption{\textbf{The three concepts of Linda.} A process writes a tuple in the tuple space, and any process can find it with a pattern. The tuples in green match: the first field is \texttt{Italy}, followed by any string and any integer.}
+    \label{fig:modeling-linda-concepts}
+\end{figure}
+
+\noindent
+\textcolor{Green3}{\faIcon{question-circle} \textbf{What does \emph{persistent} mean in the context of \emph{tuple space}?}} It means that a \textbf{tuple survives the process that created it}: it \hl{stays in the space until someone removes it.} It does \textbf{not} necessarily mean that it survives a crash of the server; this depends on the implementation.
+
+\highspace
+\begin{examplebox}[: Matching a Pattern]
+    There are \textbf{no addresses in a tuple space}. To find a tuple we describe its \textbf{content}. For example, the following pattern means \dquotes{any tuple with two fields, where the first is \texttt{USA} and the second is a string}:
+    \begin{center}
+        \tikzsetnextfilename{modeling-linda-pattern-matching}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                cell/.style={draw=black!55, fill=white, minimum width=2cm, minimum height=.55cm, font=\footnotesize\ttfamily, inner sep=1pt},
+                good/.style={cell, draw=Green3!70!black, fill=green!14},
+                wrong/.style={cell, draw=Red2, fill=Red2!10},
+                pat/.style={cell, draw=violet!65!black, fill=violet!13, thick},
+                res/.style={font=\footnotesize, anchor=west}
+            ]
+            \node[anchor=east] at (0,3.6) {Pattern $p$};
+            \node[pat] at (1.3,3.6) {USA};
+            \node[pat] at (3.3,3.6) {?String};
+            \draw[black!35] (-1.6,3.1) -- (9.2,3.1);
+            \foreach \y/\i/\a/\b/\sa/\sb/\r in {
+                2.6/1/Italy/Milan/wrong/good/{\textcolor{Red2}{\faIcon{times}} the first value is different},
+                1.95/2/USA/Los Angeles/good/good/{\textcolor{Green3}{\faIcon{check}} match},
+                1.3/3/USA/St.\ Louis/good/good/{\textcolor{Green3}{\faIcon{check}} match},
+                .65/4/Japan/Kyoto/wrong/good/{\textcolor{Red2}{\faIcon{times}} the first value is different},
+                0/5/USA/50/good/wrong/{\textcolor{Red2}{\faIcon{times}} the second type is different}
+            }{
+                \node[anchor=east] at (0,\y) {$t_\i$};
+                \node[\sa] at (1.3,\y) {\a};
+                \node[\sb] at (3.3,\y) {\b};
+                \node[res] at (4.6,\y) {\r};
+            }
+        \end{tikzpicture}
+    \end{center}
+    Both $t_2$ and $t_3$ match, so either of them can be returned. A tuple with a \textbf{different number of fields} would never match.
+
+    \highspace
+    Notice that we have not specified an IP address or the identity of the producer. We have only specified the \textbf{information we need}.
+\end{examplebox}
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{exchange-alt} \textbf{Standard Linda Operations}}
+\end{flushleft}
+Linda needs only \textbf{3 basic operations}. The names are chosen from the point of view of the \textbf{process}: \texttt{out} sends a tuple \emph{out} of the process, and so on.
+\begin{enumerate}
+    \item \hl{\textbf{\texttt{out(t)}} \textbf{writes} the tuple $t$ in the tuple space.} It does not require a receiver to be present.
+
+    \item \hl{\textbf{\texttt{rd(p)}} \textbf{reads} a tuple matching the pattern $p$.} It returns a \textbf{copy}, so the original remains in the space and other processes can read it as well. \hl{If there is no matching tuple, the operation blocks until one appears.}
+
+    \item \hl{\textbf{\texttt{in(p)}} \textbf{withdraws} a tuple matching the pattern $p$.} It is like \texttt{rd}, blocking behavior included, but the tuple is \textbf{removed} from the space. Search and removal are \textbf{atomic}: two processes can never withdraw the same tuple.
+\end{enumerate}
+If \textbf{several tuples match}, one is chosen \definition{Non-Deterministically}: we cannot expect the oldest, the newest or any particular order.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-linda-operations}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            state/.style={draw=black!60, thick, rounded corners=2pt, fill=blue!5, minimum width=3cm, minimum height=1.1cm, align=center},
+            tuple/.style={draw=Green3!70!black, fill=green!12, rounded corners=2pt, inner sep=4pt, font=\footnotesize},
+            arrow/.style={->, very thick, violet!65!black},
+            note/.style={font=\footnotesize, align=center}
+        ]
+        \node[font=\bfseries] at (1.5,4.35) {Before};
+        \node[font=\bfseries] at (5.7,4.35) {Operation};
+        \node[font=\bfseries] at (9.9,4.35) {After};
+        \foreach \y/\op/\before/\after/\result in {
+            3.4/{\texttt{out(t)}}/{\faIcon{ban}\ empty}/{$t$}/{inserts $t$},
+            2/{\texttt{rd(p)}}/{$t$}/{$t$}/{returns a copy of $t$},
+            .6/{\texttt{in(p)}}/{$t$}/{\faIcon{ban}\ empty}/{returns and removes $t$}
+        }{
+            \node[state] at (1.5,\y) {};
+            \node[state] at (9.9,\y) {};
+            \node[tuple] at (1.5,\y) {\before};
+            \node[tuple] at (9.9,\y) {\after};
+            \draw[arrow] (3.15,\y) -- (8.25,\y) node[midway, above, font=\small\bfseries] {\op} node[midway, below, note] {\result};
+        }
+    \end{tikzpicture}
+    \caption{\textbf{The three basic Linda operations.} We assume that $t$ matches $p$. Reading leaves the tuple in the space, whereas withdrawing removes it.}
+    \label{fig:modeling-linda-operations}
+\end{figure}
+
+\begin{examplebox}[: A Distributed Worker Pool]
+    Let us go back to the producer and its workers. The producer inserts \textbf{one tuple per task}:
+\begin{lstlisting}[language=Python]
+out(("task", 101, "matrix_A"))
+out(("task", 102, "matrix_B"))
+\end{lstlisting}
+    Every worker executes the same loop (conceptual pseudocode):
+\begin{lstlisting}[language=Python]
+while True:
+    task = in(("task", ?Integer, ?String))
+    result = compute(task[2])
+    out(("result", task[1], result))
+\end{lstlisting}
+    \begin{center}
+        \tikzsetnextfilename{modeling-linda-worker-pool}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.9cm, minimum height=.75cm, align=center},
+                task/.style={draw=orange!80!black, fill=orange!14, rounded corners=2pt, font=\footnotesize\ttfamily, inner sep=4pt},
+                resu/.style={draw=Green3!70!black, fill=green!14, rounded corners=2pt, font=\footnotesize\ttfamily, inner sep=4pt},
+                a/.style={->, thick, violet!65!black},
+                op/.style={font=\footnotesize\ttfamily, midway, sloped}
+            ]
+            \draw[draw=violet!55!black, fill=violet!5, thick, rounded corners=8pt] (3.5,0) rectangle (7.7,4.2);
+            \node[font=\bfseries, text=violet!65!black] at (5.6,3.88) {Tuple space};
+            \node[p] (pr) at (.95,2.1) {Producer};
+            \node[p] (w1) at (10.35,3.2) {Worker 1};
+            \node[p] (w2) at (10.35,1) {Worker 2};
+            \node[task] (t1) at (5.6,3.2) {<task, 101, A>};
+            \node[task] (t2) at (5.6,2.35) {<task, 102, B>};
+            \node[resu] (r1) at (5.6,.85) {<result, 102, ...>};
+            \draw[a] (pr.north east) -- (3.5,3.1) node[op, above] {out};
+            \draw[a] ([yshift=.15cm]t1.east) -- ([yshift=.15cm]w1.west) node[op, above, pos=.6] {in};
+            \draw[a] (t2.east) -- ([yshift=.25cm]w2.west) node[op, above, pos=.6] {in};
+            \draw[a, orange!80!black] ([yshift=-.15cm]w2.west) -- (r1.east) node[op, below, pos=.4] {out};
+            \draw[a] (r1.west) -- (pr.south east) node[op, below, pos=.55] {in};
+        \end{tikzpicture}
+    \end{center}
+    The producer never selects a worker: \textbf{whoever is free takes the next task}, so the load is balanced automatically. If there are no tasks, the workers simply block on \texttt{in}. Finally, the producer retrieves the result of task 102 with \texttt{in(("result", 102, ?Matrix))}, without knowing who computed it.
+
+    \highspace
+    \textcolor{Red2}{\faIcon{exclamation-triangle}} \textbf{What if a worker crashes after withdrawing a task?} The task is no longer in the space, and nobody will execute it. The basic operations do not solve this problem; real systems add mechanisms such as transactions or leases (the task reappears if it is not completed in time).
+\end{examplebox}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{link} \textbf{Communication Properties}}
+\end{flushleft}
+Communication through a tuple space has four properties:
+\begin{itemize}
+    \item \definition{Persistent}. A tuple remains in the space \textbf{until it is withdrawn} (\texttt{in(p)}). Producer and consumer do not need to be active at the same time.
+
+    \item \definition{Implicit}. The \textbf{sender} does \textbf{not specify} a \textbf{receiver}. The interaction happens indirectly, through the data.
+
+    \item \definition{Content-Based}. \textbf{Tuples} are selected \textbf{according to what they \emph{contain}}, not according to an address or the identity of their creator.
+
+    \item \definition{Generative}. \textbf{Once} a tuple is \textbf{\emph{generated}}, it becomes an \textbf{independent entity}. Its life does not depend on the process that created it.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-tuple-space-communication-properties}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=.6cm, minimum height=.5cm, inner sep=1pt, font=\footnotesize},
+            gone/.style={p, draw=black!40, fill=white, dashed, text=black!50},
+            tuple/.style={draw=Green3!70!black, fill=green!14, thick, rounded corners=2pt, minimum width=.5cm, minimum height=.45cm, inner sep=1pt, font=\footnotesize},
+            row/.style={draw=black!40, fill=white, rounded corners=1pt, minimum width=1.05cm, minimum height=.36cm, inner sep=1pt, font=\scriptsize\ttfamily, text=black!55},
+            a/.style={->, thick, violet!65!black},
+            op/.style={font=\scriptsize\ttfamily, text=violet!65!black, inner sep=1.5pt},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \foreach \i/\t in {0/Persistent, 1/Implicit, 2/Content-Based, 3/Generative} {
+            \draw[panel] (\i*2.87,0) rectangle ++(2.69,2.85);
+            \node[font=\footnotesize\bfseries, anchor=base] at (\i*2.87+1.345,2.48) {\t};
+        }
+        % Persistent: the life of the tuple goes from out to in
+        \draw[->, thick, black!50] (.2,1.25) -- (2.5,1.25);
+        \draw[line width=5pt, green!45] (.55,1.25) -- (2.05,1.25);
+        \node[tuple] at (1.3,1.25) {$t$};
+        \draw[a] (.55,1.95) -- (.55,1.35);
+        \draw[a] (2.05,1.35) -- (2.05,1.95);
+        \node[op, anchor=south] at (.55,1.92) {out};
+        \node[op, anchor=south] at (2.05,1.92) {in};
+        \node[note] at (1.345,.45) {$t$ stays until\\it is withdrawn.};
+        % Implicit: the receiver is unknown
+        \begin{scope}[xshift=2.87cm]
+            \node[p, minimum width=.5cm] (s) at (.37,1.6) {$P$};
+            \node[tuple] (t) at (1.345,1.6) {$t$};
+            \node[gone, minimum width=.5cm] (r) at (2.32,1.6) {\textbf{?}};
+            \draw[a] (s) -- (t);
+            \draw[a, densely dotted] (t) -- (r);
+            \node[note] at (1.345,.45) {The sender names\\no receiver.};
+        \end{scope}
+        % Content-based: the pattern selects the matching tuple
+        \begin{scope}[xshift=5.74cm]
+            \node[row, draw=violet!65!black, fill=violet!13, text=black, minimum width=.75cm] (q) at (.5,1.6) {USA};
+            \node[row] at (1.98,2.05) {Italy};
+            \node[row, draw=Green3!70!black, fill=green!16, thick, text=black] (m) at (1.98,1.6) {USA};
+            \node[row] at (1.98,1.15) {Japan};
+            \draw[a] (q) -- (m);
+            \node[note] at (1.345,.45) {$t$ is selected by\\what it contains.};
+        \end{scope}
+        % Generative: the creator is gone, the tuple is not
+        \begin{scope}[xshift=8.61cm]
+            \node[gone] (c) at (.6,1.6) {$P$};
+            \node[font=\scriptsize, text=Red2] at (c.north east) {\faIcon{times}};
+            \node[tuple] (g) at (2.05,1.6) {$t$};
+            \draw[a, black!40, dashed] (c) -- (g) node[op, midway, above, text=black!50] {out};
+            \node[note] at (1.345,.45) {$t$ outlives\\its creator.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The four communication properties.} The processes interact only through the tuple $t$, which has its own content and its own life.}
+    \label{fig:modeling-tuple-space-communication-properties}
+\end{figure}
+
+\noindent
+The result is a \hl{high degree of decoupling between the processes}:
+\begin{itemize}
+    \item \textbf{Spatial decoupling}: the \hl{sender} does \hl{not need to know the identity} or \hl{location} of the \hl{receiver.}
+    \item \textbf{Temporal decoupling}: the \hl{sender and receiver} do \hl{not need to be active at the same time.}
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-tuple-space-decoupling-in-time}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            msg/.style={->, thick, violet!65!black},
+            life/.style={line width=5pt, #1}
+        ]
+        \node[anchor=east, font=\bfseries] at (0,2.4) {Producer};
+        \node[anchor=east, font=\bfseries] at (0,1.2) {Tuple space};
+        \node[anchor=east, font=\bfseries] at (0,0) {Consumer};
+        \foreach \y in {2.4,1.2,0} \draw[black!35] (.2,\y) -- (9.3,\y);
+        \draw[life=blue!30] (.4,2.4) -- (3.4,2.4);
+        \draw[life=green!45] (2,1.2) -- (7.6,1.2);
+        \draw[life=blue!30] (5.6,0) -- (9.1,0);
+        \draw[msg] (1.6,2.4) -- (2,1.25) node[midway, left, font=\footnotesize\ttfamily] {out(t)};
+        \draw[msg] (7.6,1.15) -- (8,.05) node[midway, right, font=\footnotesize\ttfamily] {in(p)};
+        \node[font=\footnotesize, text=black!65] at (4.8,1.5) {the tuple $t$ stays in the space};
+        \draw[dashed, Red2, thick] (3.4,2.1) -- (3.4,2.7);
+        \node[font=\footnotesize, text=Red2, anchor=west] at (3.45,2.62) {the producer terminates};
+        \node[font=\footnotesize, text=blue!60!black, anchor=east] at (5.55,.22) {the consumer starts later};
+        \draw[->, thick, black!60] (.2,-.6) -- (9.3,-.6) node[right, font=\footnotesize] {time};
+    \end{tikzpicture}
+    \caption{\textbf{Decoupling in time.} The producer has already terminated when the consumer starts, but the communication still takes place, because the tuple has its own life in the space.}
+    \label{fig:modeling-tuple-space-decoupling-in-time}
+\end{figure}
+
+\noindent
+Decoupled does not mean \emph{completely} independent: the processes must still agree on the \textbf{format} of the tuples, and they all depend on the availability of the tuple space.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{plus-circle} \textbf{Non-Blocking and Extended Operations}}
+\end{flushleft}
+Blocking operations are useful to synchronize processes, but sometimes a process wants a tuple \textbf{only if it is already available}. For this reason, many \hl{variants of Linda add other operations:}
+\begin{itemize}
+    \item \textbf{\texttt{rdp(p)}} and \textbf{\texttt{inp(p)}} are the \definition{Probes}, i.e., the \textbf{non-blocking} versions of \texttt{rd} and \texttt{in}. If there is no matching tuple, they immediately return a \texttt{null} value.
+    \item \textbf{\texttt{rdg(p)}} is a \definition{Bulk Operation}: it returns \textbf{all} the matching tuples instead of one.
+    \item \textbf{\texttt{eval(a)}} executes a process $a$ and inserts the tuple it generates into the space.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{@{}l l c l@{}}
+        \toprule
+        \textbf{Operation} & \textbf{Effect} & \textbf{Removes?} & \textbf{If nothing matches}\\
+        \midrule
+        \texttt{out(t)} & Writes $t$ & -- & --\\
+        \texttt{rd(p)} & Returns a copy & \textcolor{Red2}{\faIcon{times}} & Waits\\
+        \texttt{in(p)} & Returns the tuple & \textcolor{Green3}{\faIcon{check}} & Waits\\
+        \texttt{rdp(p)} & Returns a copy & \textcolor{Red2}{\faIcon{times}} & Returns \texttt{null}\\
+        \texttt{inp(p)} & Returns the tuple & \textcolor{Green3}{\faIcon{check}} & Returns \texttt{null}\\
+        \bottomrule
+    \end{tabular}
+    \caption{Summary of the main tuple space operations.}
+    \label{tab:modeling-linda-operations}
+\end{table}
+
+\begin{flushleft}
+    \textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{Architectural Issues: Scalability}}
+\end{flushleft}
+The abstraction of a \emph{global} space is very attractive for the programmer, but \hl{it does \textbf{not scale easily} on a wide-area network.} If we distribute the \textbf{tuples over several servers}, we must answer \textbf{difficult questions}:
+\begin{itemize}
+    \item \textbf{\emph{How do we route the queries?}} A pattern may match tuples stored \emph{anywhere}. Without additional information, we must ask every server.
+
+    \item \textbf{\emph{How do we store and replicate the tuples?}} Replication speeds up \texttt{rd}, because we can read the closest copy. However, \texttt{in} must remove \textbf{all} the copies atomically; otherwise, two processes could withdraw the same tuple.
+
+    \item \textbf{\emph{How do we know that a tuple does not exist?}} A probe must return \texttt{null} only if \textbf{no} server has a matching tuple. But while we ask the last server, a tuple could be inserted into the first one. To preserve atomicity, probes require a \textbf{distributed transaction}.
+\end{itemize}
+\textcolor{Green3}{\faIcon{check-circle}} We prefer a \textbf{single server}, but this solution mitigates scalability issues because the \textbf{server is a bottleneck}.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-tuple-space-scalability-issues}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=.85cm, minimum height=.6cm},
+            srv/.style={draw=violet!55!black, fill=violet!7, thick, rounded corners=2pt, minimum width=.95cm, minimum height=.8cm, align=center, font=\footnotesize},
+            a/.style={->, thick, violet!65!black},
+            op/.style={font=\footnotesize\ttfamily},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \foreach \i/\t in {0/Routing the queries, 1/Replicating the tuples, 2/Proving the absence} {
+            \draw[panel] (\i*3.85,0) rectangle ++(3.65,4.7);
+            \node[font=\footnotesize\bfseries] at (\i*3.85+1.825,4.38) {\t};
+        }
+        % Routing
+        \node[p] (p) at (1.825,3.55) {$P$};
+        \foreach \x/\l/\n in {.65/?/1, 1.825/?/2, 3/?/3} {
+            \node[srv] (s\n) at (\x,1.75) {$S_\n$\\\textcolor{Red2}{\l}};
+            \draw[a] (p) -- (s\n);
+        }
+        \node[op, anchor=west] at (2.3,3.55) {rd(p)};
+        \node[note] at (1.825,.6) {Which servers\\should we ask?};
+        % Replication
+        \begin{scope}[xshift=3.85cm]
+            \node[p] (p1) at (.9,3.55) {$P_1$};
+            \node[p] (p2) at (2.75,3.55) {$P_2$};
+            \node[srv] (r1) at (.9,1.75) {$S_1$\\$t$};
+            \node[srv] (r2) at (2.75,1.75) {$S_2$\\$t$};
+            \draw[a] (p1) -- (r1) node[op, midway, right] {in(p)};
+            \draw[a] (p2) -- (r2) node[op, midway, left, yshift=-.3cm] {in(p)};
+            \draw[<->, dashed, thick, Red2] (r1) -- (r2);
+            \node[note] at (1.825,.6) {Without coordination,\\$t$ is withdrawn twice.};
+        \end{scope}
+        % Probe
+        \begin{scope}[xshift=7.7cm]
+            \node[p] (q) at (.9,3.55) {$P$};
+            \node[p] (w) at (2.75,3.55) {$Q$};
+            \node[srv] (u1) at (2.75,1.75) {$S_1$\\$t$};
+            \node[srv] (u2) at (.9,1.75) {$S_2$\\\faIcon{ban}};
+            \draw[a] (q) -- (u1) node[pos=.3, font=\scriptsize, fill=black!2, inner sep=1pt] {1st: no};
+            \draw[a] (q) -- (u2) node[pos=.72, font=\scriptsize, fill=black!2, inner sep=1pt] {3rd: no};
+            \draw[a, orange!80!black] (w) -- (u1) node[pos=.4, right, font=\scriptsize, inner sep=1.5pt] {2nd:} node[pos=.6, right, font=\scriptsize\ttfamily, inner sep=1.5pt] {out};
+            \node[note] at (1.825,.6) {$P$ concludes \texttt{null},\\but $t$ is in the space.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Why a distributed tuple space is difficult.} A pattern does not tell us where to look, replicas must be withdrawn together, and asking the servers one after the other gives an unreliable answer: in the last panel, $Q$ inserts $t$ in $S_1$ just after $P$ has checked it.}
+    \label{fig:modeling-tuple-space-scalability-issues}
+\end{figure}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{Architectural Issues: The Model Is Only Proactive}}
+\end{flushleft}
+In the original model, a process receives a tuple only if it \textbf{explicitly asks} for it. We say that the model is \definition{Proactive}. \emph{\textbf{But what if a process wants to do its own work and, meanwhile, be informed when a tuple arrives?}}
+
+\highspace
+\textcolor{Green3}{\faIcon{check-circle}} This is a \definition{Reactive} behavior. \textbf{Linda does not offer it}, so we must build it ourselves: we create an \hl{\textbf{extra process} that blocks on a \texttt{rd} and wakes up the main one.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-tuple-space-proactive-vs-reactive}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.75cm, align=center, font=\footnotesize},
+            ts/.style={draw=violet!55!black, fill=violet!7, thick, rounded corners=4pt, minimum width=1.3cm, minimum height=2.2cm, align=center},
+            a/.style={->, thick, violet!65!black},
+            lab/.style={font=\footnotesize, midway},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \draw[panel] (0,0) rectangle (5.5,4.7);
+        \node[font=\bfseries] at (2.75,4.36) {Proactive (original Linda)};
+        \node[ts] (t) at (4.6,2.5) {Tuple\\space};
+        \node[p] (m) at (1,3.25) {Main\\process};
+        \node[p, fill=orange!14, draw=orange!80!black] (e) at (1,1.75) {Extra\\process};
+        \draw[a] (e) -- (t.west |- e) node[lab, above] {\texttt{rd(p)}, blocked};
+        \draw[a, orange!80!black] (e) -- (m) node[lab, right] {wakes up};
+        \node[note] at (2.75,.6) {One waiting process\\for each interest.};
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,4.7);
+            \node[font=\bfseries] at (2.75,4.36) {Reactive (extension)};
+            \node[ts] (u) at (4.6,2.5) {Tuple\\space};
+            \node[p] (n) at (1,2.5) {Main\\process};
+            \draw[a] ([yshift=.2cm]n.east) -- ([yshift=.2cm]u.west) node[lab, above] {1. \texttt{notify(p)}};
+            \draw[a, orange!80!black] ([yshift=-.2cm]u.west) -- ([yshift=-.2cm]n.east) node[lab, below] {2. \dquotes{$t$ arrived}};
+            \node[note] at (2.75,.6) {The process registers a listener\\and continues its work.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Proactive vs.\ reactive.} With \texttt{notify}, it is the space that calls the process when a matching tuple is written, and no extra process has to wait.}
+    \label{fig:modeling-tuple-space-proactive-vs-reactive}
+\end{figure}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{How do commercial implementations deal with these issues?}} They make \textbf{two pragmatic choices}:
+\begin{enumerate}
+    \item \cancel{\textbf{Scalability}}: They provide \textbf{client access to a server} that holds the tuple space, instead of a fully distributed implementation. The \hl{scalability issues are avoided, not solved.}
+    \item \cancel{\textbf{Reactive}}: They introduce \textbf{reactive primitives}, such as \texttt{notify}, which registers a listener that is invoked when a matching tuple is written.
+\end{enumerate}
+
+\highspace
+\begin{takeawaysbox}
+    \begin{enumerate}
+        \item \textbf{Components communicate through a common repository}, not directly. The repository is usually passive, accessed through RPC and synchronized.
+
+        \item \textbf{Linda stores tuples in a tuple space and finds them by content}, using patterns.
+
+        \item \textbf{Three basic operations.}
+            \begin{itemize}
+                \item \texttt{out(t)} writes a tuple.
+                \item \texttt{rd(p)} returns a copy, and waits if nothing matches.
+                \item \texttt{in(p)} withdraws the tuple, and waits if nothing matches.
+            \end{itemize}
+
+        \item \textbf{Communication is persistent, implicit, content-based and generative.} Processes are decoupled in space and in time.
+
+        \item \textbf{A global space does not scale easily, and it is only proactive.} Therefore, commercial implementations use a server that holds the space and add reactive primitives such as \texttt{notify}.
+    \end{enumerate}
+\end{takeawaysbox}

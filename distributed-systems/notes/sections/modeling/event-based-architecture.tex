@@ -1,0 +1,596 @@
+\subsection{Event-Based Architecture}\label{sec:modeling--event-based-architecture}
+
+In a data-centered architecture, a component that wants some information must explicitly \textbf{ask} the repository for it. Now imagine that several services must react whenever an order is placed in an online store. We could \textbf{periodically check the database for new orders}, a technique called \definition{Polling}. \emph{\textbf{But how often should we check?}} \textbf{Frequent} polling \textbf{wastes resources}, while \textbf{infrequent} polling \textbf{delays the reaction}.
+
+\highspace
+The alternative is to reverse the direction: \hl{components declare what they are interested in, and they are notified when it happens.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-polling-vs-notification}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            lane/.style={->, thick, black!55},
+            who/.style={font=\footnotesize\bfseries, anchor=west, inner sep=0pt},
+            poll/.style={thick, black!40, >={Stealth[length=1.5mm]}},
+            hit/.style={thick, Green3!65!black, >={Stealth[length=1.5mm]}},
+            reply/.style={draw=#1, fill=white, rounded corners=1.5pt, inner sep=1.5pt, font=\scriptsize, text=#1},
+            event/.style={circle, draw=white, thick, fill=orange!80!black, inner sep=2pt},
+            wait/.style={line width=4pt, Red2!45},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        % common part: panel, the two timelines and the creation of the order
+        \foreach \i/\t in {0/Polling, 1/Notification} {
+            \begin{scope}[xshift=\i*5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,5.1);
+                \node[font=\bfseries, anchor=base] at (2.75,4.65) {\t};
+                \draw[thick, densely dashed, orange!80!black] (3.85,3.5) -- (3.85,1.75);
+                \node[who] at (.12,3.5) {Store};
+                \node[who] at (.12,1.75) {Service};
+                \draw[lane] (1.42,3.5) -- (5.35,3.5);
+                \draw[lane] (1.42,1.75) -- (5.35,1.75);
+                \node[font=\scriptsize, text=black!55, anchor=north east, inner sep=2pt] at (5.4,3.42) {time};
+                \node[font=\footnotesize, text=orange!80!black] at (3.85,3.86) {new order};
+            \end{scope}
+        }
+        % polling: periodic question (up) and answer (down)
+        \draw[wait] (3.85,1.75) -- (4.63,1.75);
+        \foreach \x in {1.5,2.45,3.4} {
+            \draw[poll, ->] (\x,1.75) -- (\x+.09,3.47);
+            \draw[poll, ->] (\x+.19,3.47) -- (\x+.28,1.78);
+            \node[reply=black!55] at (\x+.14,2.6) {no};
+        }
+        \draw[hit, ->] (4.35,1.75) -- (4.44,3.47);
+        \draw[hit, ->] (4.54,3.47) -- (4.63,1.78);
+        \node[reply=Green3!65!black] at (4.49,2.6) {yes};
+        \draw[<->, black!55, >={Stealth[length=1.3mm]}] (1.5,1.5) -- (2.45,1.5) node[midway, below, font=\scriptsize, inner sep=2pt] {interval};
+        \draw[<->, Red2, >={Stealth[length=1.3mm]}] (3.85,1.5) -- (4.63,1.5) node[midway, below, font=\scriptsize\bfseries, inner sep=2pt] {delay};
+        \node[note] at (2.75,.55) {Many useless questions,\\and the answer is still late.};
+        \node[event] at (3.85,3.5) {};
+        % notification: one subscription, then one message per event
+        \begin{scope}[xshift=5.8cm]
+            \draw[thick, violet!65!black, ->] (1.5,1.75) -- (1.64,3.47) node[midway, right, font=\scriptsize, inner sep=3pt] {subscribe};
+            \draw[hit, very thick, ->] (3.85,3.5) -- (3.99,1.78) node[midway, right, font=\scriptsize, inner sep=3pt] {notify};
+            \draw[decorate, decoration={brace, mirror, amplitude=3pt}, black!55] (1.6,1.6) -- (3.75,1.6) node[midway, below=3pt, font=\scriptsize, inner sep=2pt] {no questions asked};
+            \node[note] at (2.75,.55) {One message,\\only when something happens.};
+            \node[event] at (3.85,3.5) {};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Polling vs notification.} With \emph{polling}, the \hl{service keeps asking even when nothing has changed,} and it discovers the order only at the next check: a shorter interval reduces the delay, but adds more useless questions. With \emph{notifications}, the \hl{service subscribes once and is informed as soon as the order is created.}}
+    \label{fig:modeling-polling-vs-notification}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{bell} \textbf{Events and Notifications}}
+\end{flushleft}
+The distinction between \emph{events} and \emph{notifications} is simple:
+\begin{itemize}
+    \item An \definition{Event} is an \hl{occurrence of interest in the system,} such as a change in the state of a component (e.g., an order was created, a temperature exceeded a threshold, a sensor stopped responding).
+    \item A \definition{Notification} is a \hl{message that informs interested components that an event has occurred.}
+\end{itemize}
+In other words, the \textbf{event happens}, and the \textbf{notification tells} someone about it. The event is the fact, the notification is the message.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-event-vs-notification}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            event/.style={circle, draw=white, thick, fill=orange!80!black, inner sep=2.2pt},
+            msg/.style={draw=violet!65!black, fill=violet!12, thick, rounded corners=2pt, align=left, font=\scriptsize\ttfamily, inner sep=4pt},
+            comp/.style={draw=Green3!70!black, fill=green!9, thick, rounded corners=2pt, minimum width=1.55cm, minimum height=.65cm, font=\footnotesize},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \draw[panel] (0,0) rectangle (5.1,4.6);
+        \draw[panel] (6.2,0) rectangle (11.3,4.6);
+        \node[font=\bfseries, anchor=base] at (2.55,4.15) {Event};
+        \node[font=\bfseries, anchor=base] at (8.75,4.15) {Notification};
+        % event: the temperature exceeds the threshold
+        \draw[->, thick, black!55] (.6,1.2) -- (4.85,1.2) node[below left, font=\scriptsize, inner sep=4pt] {time};
+        \draw[->, thick, black!55] (.6,1.2) -- (.6,3.8) node[right, font=\scriptsize, inner sep=3pt] {temperature};
+        \draw[thick, densely dashed, Red2] (.6,2.6) -- (4.75,2.6);
+        \node[font=\scriptsize, text=Red2, anchor=south west, inner sep=2pt] at (.65,2.6) {threshold: 40\,\textdegree C};
+        \draw[very thick, blue!65!black] (.6,1.6) .. controls (1.9,1.6) and (2.3,1.9) .. (3.1,2.6) .. controls (3.6,3.04) and (3.9,3.3) .. (4.6,3.4);
+        \node[event] (e) at (3.1,2.6) {};
+        \node[font=\scriptsize, text=orange!80!black, align=center] (el) at (3.95,1.75) {threshold\\exceeded};
+        \draw[thin, orange!80!black] (el) -- (e);
+        \node[note] at (2.55,.5) {The \textbf{fact}: it happens,\\even if nobody is informed.};
+        % from the event to the message
+        \draw[->, very thick, violet!65!black] (5.2,2.6) -- (6.1,2.6) node[midway, above, font=\scriptsize, inner sep=3pt] {publish};
+        % notification: the message that describes the event
+        \node[msg] (m) at (7.45,2.6) {type = temp\\place = room 1\\value = 41};
+        \node[comp] (c1) at (10.25,3.25) {Cooling};
+        \node[comp] (c2) at (10.25,1.95) {Dashboard};
+        \draw[->, thick, violet!65!black] (m.east) -- (c1.west);
+        \draw[->, thick, violet!65!black] (m.east) -- (c2.west);
+        \node[note] at (8.75,.5) {The \textbf{message}: it tells\\the interested components.};
+    \end{tikzpicture}
+    \caption{\textbf{Event vs notification.} The \emph{event} is what happens in the system: here, the temperature exceeds a threshold. The \emph{notification} is the message that describes it, and the same event can be notified to several components.}
+    \label{fig:modeling-event-vs-notification}
+\end{figure}
+
+\noindent
+\definition{Event-Based Architecture} is an architectural style in which \hl{components collaborate by exchanging information about the events that occur.} In particular, a \textbf{component} can:
+\begin{itemize}
+    \item \textbf{Publish notifications} about the events it observes.
+    \item \textbf{Subscribe to the events} it wants to be notified about.
+\end{itemize}
+\textcolor{DarkOrange3}{\faIcon{balance-scale}} The important \textbf{difference} from client-server is the \emph{meaning} of the message. A client says \textbf{\dquotes{do this}} to a specific server. A component of an event-based system says \textbf{\dquotes{this happened}}, and the others decide whether and how to react.
+
+\highspace
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-client-server-vs-event-based}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            src/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.45cm, minimum height=.7cm, font=\footnotesize},
+            dst/.style={draw=Green3!70!black, fill=green!9, thick, rounded corners=2pt, minimum width=1.45cm, minimum height=.7cm, font=\footnotesize},
+            off/.style={draw=black!40, fill=black!4, thick, densely dashed, rounded corners=2pt, minimum width=1.45cm, minimum height=.7cm, font=\footnotesize, text=black!55},
+            says/.style={font=\footnotesize\itshape, inner sep=4pt},
+            lab/.style={font=\scriptsize, inner sep=3pt},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \draw[panel] (0,0) rectangle (3.7,5.3);
+        \draw[panel] (4,0) rectangle (11.3,5.3);
+        \node[font=\bfseries, anchor=base] at (1.85,4.85) {Client-server};
+        \node[font=\bfseries, anchor=base] at (7.65,4.85) {Event-based};
+        % client-server: a command to a specific receiver
+        \node[src] (c) at (1.85,4.1) {Client};
+        \node[dst] (s) at (1.85,1.7) {Server};
+        \draw[->, thick, blue!60!black] (c) -- (s) node[midway, right, says] {\dquotes{Do this}};
+        \node[note] at (1.85,.6) {The sender chooses\\who must act.};
+        % event-based: a fact, delivered to whoever has subscribed
+        \node[src] (a) at (7.65,4.1) {Component};
+        \draw[draw=violet!65!black, fill=violet!12, thick, rounded corners=2pt] (4.3,2.72) rectangle (11,3.12);
+        \node[font=\footnotesize, text=violet!65!black] at (7.65,2.92) {notifications};
+        \draw[->, thick, violet!65!black] (a.south) -- (7.65,3.12) node[midway, right, says] {\dquotes{This happened}} node[midway, left, lab] {publish};
+        \node[dst] (r1) at (5.75,1.7) {Reacts};
+        \node[dst] (r2) at (7.85,1.7) {Reacts};
+        \node[off] (r3) at (9.95,1.7) {Unaware};
+        \foreach \n in {r1,r2} {
+            \draw[->, thick, densely dashed, black!50] ([xshift=-.35cm]\n.north) -- ([xshift=-.35cm]\n.north |- 0,2.72);
+            \draw[->, thick, Green3!65!black] ([xshift=.35cm]\n.north |- 0,2.72) -- ([xshift=.35cm]\n.north);
+        }
+        \node[lab, text=black!60, anchor=east] at (5.4,2.38) {subscribe};
+        \node[lab, text=Green3!65!black] at (6.8,2.38) {notify};
+        \node[lab, text=black!55] at (9.95,2.38) {not subscribed};
+        \node[note] at (7.65,.6) {The sender only states a fact:\\the receivers choose whether and how to react.};
+    \end{tikzpicture}
+    \caption{\textbf{Client-server vs event-based.} A client sends a \emph{command} to a server that it knows. In an event-based system, a component \emph{publishes} a fact, and only the components that have \emph{subscribed} to that event are notified.}
+    \label{fig:modeling-client-server-vs-event-based}
+\end{figure}
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{broadcast-tower} \textbf{The Publish/Subscribe Paradigm}}
+\end{flushleft}
+This communication model is called \definition{Publish/Subscribe (Pub/Sub)}. It has \textbf{three roles}:
+\begin{itemize}
+    \item \definition{Publisher}: the component that \textbf{produces the notifications}.
+    \item \definition{Subscriber}: the component that \textbf{registers its interests} and \textbf{receives} the corresponding \textbf{notifications}.
+    \item \definition{Event Service}: the \textbf{infrastructure} in the middle. It stores the subscriptions, compares every notification with them and \textbf{delivers it to the interested subscribers}. It can be a central broker or a network of brokers.
+\end{itemize}
+The \hl{publisher does not know who the subscribers are, how many they are, or even whether there are any.} The same component can be both a publisher and a subscriber.
+
+\highspace
+\begin{examplebox}[: Event-Based Order Processing]
+    When an order is created, the order service publishes an \texttt{OrderCreated} notification. Three independent services are interested in it: the \textbf{inventory} service reserves the products, the \textbf{notification} service sends a confirmation to the customer, and the \textbf{analytics} service updates its statistics.
+    \begin{center}
+        \tikzsetnextfilename{modeling-publish-subscribe-orders}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=2.2cm, minimum height=.85cm, align=center},
+                s/.style={draw=Green3!70!black, fill=green!9, thick, rounded corners=2pt, minimum width=2.25cm, minimum height=.8cm, align=center},
+                a/.style={->, thick, violet!65!black}
+            ]
+            \node[p] (o) at (1.15,2) {Order\\service};
+            \node[p, fill=violet!12, draw=violet!65!black] (b) at (5.5,2) {Event\\service};
+            \node[s] (i) at (10.05,3.55) {Inventory};
+            \node[s] (n) at (10.05,2) {Notification};
+            \node[s] (m) at (10.05,.45) {Analytics};
+            \draw[a] (o) -- (b) node[midway, above, font=\footnotesize] {publish};
+            \node[font=\footnotesize\ttfamily, text=violet!65!black] at (3.32,1.58) {OrderCreated};
+            \foreach \dest in {i,n,m} {
+                \draw[a] (b) -- (\dest);
+            }
+            \node[font=\footnotesize, align=center, text=black!65] at (7.1,4.0) {deliver to all\\matching subscribers};
+            \node[font=\footnotesize\itshape, text=black!65, align=center] at (5.5,.4) {Maintains subscriptions\\and routes the event.};
+        \end{tikzpicture}
+    \end{center}
+    \textcolor{Green3}{\faIcon{check}} If we later add a fraud-detection service, it simply subscribes to \texttt{OrderCreated}. The \textbf{order service does not change}.
+
+    \highspace
+    \textcolor{Red2}{\faIcon{exclamation-triangle}} The notification only says that the order was created. It does \textbf{not} guarantee that the products have been reserved or that the confirmation has been sent: these are separate operations, executed later by the subscribers.
+\end{examplebox}
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{filter} \textbf{How Do Subscribers Express Their Interests?}}
+\end{flushleft}
+There are two common approaches:
+\begin{itemize}
+    \item \definition{Topic-Based}. Every \hl{notification belongs to a \textbf{named topic},} such as \texttt{orders}, and subscribers choose the topics they want. It is \textbf{simple} and \textbf{fast}, but the \textbf{selection is \emph{coarse}} (i.e., subscribers can select broad categories of events, but cannot specify fine-grained conditions on their content through the topic subscription alone).
+
+    \item \definition{Content-Based}. A subscription is a \textbf{condition on the content} of the notification (e.g., \texttt{type = temperature} and \texttt{value > 40}). It is \textbf{more expressive}, but the event service has to \textbf{evaluate the conditions for every notification}.
+\end{itemize}
+
+\highspace
+\begin{examplebox}[: Fire Alarms in a Building]
+    In a building, notifications have two attributes, the \texttt{topic} and the \texttt{place}. Three components make the following subscriptions (\texttt{*} means \dquotes{anything}):
+    \begin{center}
+        \tikzsetnextfilename{modeling-event-matching-fire-alarm}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                sub/.style={draw=Green3!70!black, fill=green!9, thick, rounded corners=2pt, minimum width=3.3cm, minimum height=1.05cm, align=center, font=\footnotesize},
+                ev/.style={draw=#1, fill=#1!12, thick, rounded corners=2pt, minimum width=2.9cm, minimum height=.75cm, align=center, font=\footnotesize},
+                box/.style={draw=violet!65!black, fill=violet!12, thick, rounded corners=2pt, minimum width=1.2cm, minimum height=4.6cm, align=center},
+                tok/.style={circle, draw=#1, fill=#1!20, inner sep=0pt, minimum size=.5cm, font=\footnotesize\bfseries}
+            ]
+            \colorlet{evA}{Red2}
+            \colorlet{evB}{blue!65!black}
+            \colorlet{evC}{orange!85!black}
+            \node[font=\bfseries] at (1.45,2.95) {Notifications};
+            \node[font=\bfseries] at (9.45,2.95) {Subscriptions};
+            \node[ev=evA] (a) at (1.45,1.7) {\textbf{A}: fire alarm\\1st floor};
+            \node[ev=evB] (b) at (1.45,0) {\textbf{B}: fire training\\1st floor};
+            \node[ev=evC] (c) at (1.45,-1.7) {\textbf{C}: fire alarm\\2nd floor};
+            \node[box] (s) at (4.7,0) {Event\\service};
+            \node[sub] (s1) at (9.45,1.7) {$S_1$: \texttt{topic = fire*}\\\texttt{place = *}};
+            \node[sub] (s2) at (9.45,0) {$S_2$: \texttt{topic = *}\\\texttt{place = 1st floor}};
+            \node[sub] (s3) at (9.45,-1.7) {$S_3$: \texttt{topic = fire alarm}\\\texttt{place = *}};
+            \foreach \n/\y in {a/1.7,b/0,c/-1.7} \draw[->, thick, black!60] (\n) -- (s.west |- 0,\y);
+            \foreach \n/\y in {s1/1.7,s2/0,s3/-1.7} \draw[->, thick, black!60] (s.east |- 0,\y) -- (\n);
+            \foreach \x/\y/\e/\l in {5.75/1.7/evA/A, 6.35/1.7/evB/B, 6.95/1.7/evC/C, 5.75/0/evA/A, 6.35/0/evB/B, 5.75/-1.7/evA/A, 6.95/-1.7/evC/C}
+            \node[tok=\e] at (\x,\y) {\l};
+        \end{tikzpicture}
+    \end{center}
+    \begin{itemize}
+        \item $S_1$ wants everything that starts with \texttt{fire}, anywhere, so it receives all three notifications.
+        \item $S_2$ wants everything that happens on the first floor, so it does not receive \textbf{C}.
+        \item $S_3$ wants only real alarms, so it does not receive the training \textbf{B}.
+    \end{itemize}
+    Each notification is \textbf{published once}, and the publisher never specifies the receivers. The event service finds them by comparing the notification with the subscriptions.
+\end{examplebox}
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{comments} \textbf{Communication Properties}}
+\end{flushleft}
+Communication in an event-based architecture is:
+\begin{itemize}
+    \item \definition{Message-Based}: components \hl{only exchange notifications.} There is no shared memory and there are no remote calls between them.
+    \item \definition{Asynchronous}: the \hl{publisher does not wait for the subscribers} to react. It publishes and continues.
+    \item \definition{Multicast}: a \hl{single notification} can reach \hl{\textbf{many} subscribers.}
+    \item \definition{Implicit}: the \hl{receivers are determined by the \textbf{subscriptions},} not by the publisher.
+    \item \definition{Anonymous}: \hl{publishers and subscribers do not know each other's identity.} It is about the \emph{design} of the communication, it is not a security guarantee.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-pub-sub-communication-properties}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            title/.style={font=\bfseries, anchor=base},
+            pub/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum size=.6cm, font=\footnotesize},
+            sub/.style={draw=Green3!70!black, fill=green!9, thick, rounded corners=2pt, minimum size=.6cm, font=\footnotesize},
+            off/.style={draw=black!40, fill=black!4, thick, densely dashed, rounded corners=2pt, minimum size=.6cm, font=\footnotesize, text=black!50},
+            es/.style={draw=violet!65!black, fill=violet!12, thick, rounded corners=2pt, align=center, font=\scriptsize},
+            msg/.style={text=orange!85!black, font=\footnotesize, inner sep=1pt, fill=black!2},
+            a/.style={->, thick, violet!65!black},
+            lab/.style={font=\scriptsize, inner sep=2pt, align=center},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        % 1. message-based: only messages, no shared memory and no remote calls
+        \begin{scope}[yshift=3.9cm]
+            \draw[panel] (0,0) rectangle (3.6,3.7);
+            \node[title] at (1.8,3.27) {Message-based};
+            \node[pub] (p) at (.5,2.45) {$P$};
+            \node[sub] (s) at (3.1,2.45) {$S$};
+            \draw[a] (p) -- (s) node[midway, msg] {\faIcon{envelope}};
+            \node[lab, text=black!60, anchor=west] at (.55,1.7) {\textcolor{Red2}{\faIcon{times}}\; shared memory};
+            \node[lab, text=black!60, anchor=west] at (.55,1.3) {\textcolor{Red2}{\faIcon{times}}\; remote calls};
+            \node[note] at (1.8,.5) {Only notifications\\are exchanged.};
+        \end{scope}
+        % 2. asynchronous: the publisher continues while the subscriber reacts later
+        \begin{scope}[xshift=3.85cm, yshift=3.9cm]
+            \draw[panel] (0,0) rectangle (3.6,3.7);
+            \node[title] at (1.8,3.27) {Asynchronous};
+            \node[pub] at (.45,2.45) {$P$};
+            \node[sub] at (.45,1.45) {$S$};
+            \draw[->, thick, black!50] (.85,2.45) -- (3.45,2.45);
+            \draw[->, thick, black!50] (.85,1.45) -- (3.45,1.45);
+            \draw[line width=5pt, blue!35] (.95,2.45) -- (3.1,2.45);
+            \draw[line width=5pt, green!45] (2.05,1.45) -- (3.1,1.45);
+            \draw[a] (1.35,2.4) -- (2.05,1.5);
+            \node[lab, text=blue!60!black] at (2.2,2.75) {keeps working};
+            \node[lab, text=Green3!65!black] at (2.6,1.75) {reacts};
+            \node[note] at (1.8,.5) {The publisher\\does not wait.};
+        \end{scope}
+        % 3. multicast: one notification, many receivers
+        \begin{scope}[xshift=7.7cm, yshift=3.9cm]
+            \draw[panel] (0,0) rectangle (3.6,3.7);
+            \node[title] at (1.8,3.27) {Multicast};
+            \node[pub] (p) at (.45,1.95) {$P$};
+            \node[es, minimum width=.5cm, minimum height=1.7cm] (e) at (1.75,1.95) {\rotatebox{90}{Event service}};
+            \draw[a] (p) -- (e) node[midway, msg] {\faIcon{envelope}};
+            \foreach \i/\y in {1/2.65,2/1.95,3/1.25} {
+                \node[sub, minimum height=.5cm] (s\i) at (3.1,\y) {$S_\i$};
+                \draw[a] (e.east |- s\i) -- (s\i) node[midway, msg] {\faIcon{envelope}};
+            }
+            \node[note] at (1.8,.5) {One notification,\\many receivers.};
+        \end{scope}
+        % 4. implicit: the subscriptions select the receivers
+        \begin{scope}
+            \draw[panel] (0,0) rectangle (5.5,3.65);
+            \node[title] at (2.75,3.22) {Implicit};
+            \node[pub] (p) at (.45,1.9) {$P$};
+            \node[es, minimum width=1.75cm, minimum height=1.75cm] (e) at (2.95,1.9) {\textbf{subscriptions}\\[2pt]$S_1$: orders\\$S_2$: payments\\$S_3$: orders};
+            \draw[a] (p) -- (e) node[pos=.45, msg] {\faIcon{envelope}};
+            \node[lab, text=orange!85!black] at (1.2,2.3) {orders};
+            \node[sub, minimum height=.5cm] (s1) at (5,2.6) {$S_1$};
+            \node[off, minimum height=.5cm] (s2) at (5,1.9) {$S_2$};
+            \node[sub, minimum height=.5cm] (s3) at (5,1.2) {$S_3$};
+            \draw[a] (e.east |- s1) -- (s1);
+            \draw[a] (e.east |- s3) -- (s3);
+            \node[note] at (2.75,.5) {The subscriptions, not the publisher,\\determine the receivers.};
+        \end{scope}
+        % 5. anonymous: the two sides do not know each other
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,3.65);
+            \node[title] at (2.75,3.22) {Anonymous};
+            \node[pub] (p) at (.8,1.6) {$P$};
+            \node[es, minimum width=1.2cm, minimum height=.9cm] (e) at (2.75,1.6) {Event\\service};
+            \node[sub] (s) at (4.7,1.6) {$S$};
+            \draw[a] (p) -- (e) node[midway, msg] {\faIcon{envelope}};
+            \draw[a] (e) -- (s) node[midway, msg] {\faIcon{envelope}};
+            \node[lab, text=blue!60!black, font=\scriptsize\itshape] at (1.4,2.4) {\dquotes{Who receives it?}};
+            \node[lab, text=Green3!65!black, font=\scriptsize\itshape] at (4.35,2.4) {\dquotes{Who sent it?}};
+            \node[note] at (2.75,.5) {Each side knows only the event service,\\not the other side.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The five communication properties of Pub/Sub.} $P$ is a publisher, $S$ is a subscriber and \textcolor{orange!85!black}{\faIcon{envelope}} is a notification. The properties hold together: each panel isolates one aspect of the same communication.}
+    \label{fig:modeling-pub-sub-communication-properties}
+\end{figure}
+
+\newpage
+
+\noindent
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Is it the same as a queue of tasks?}} No. In a \definition{Work Queue}, \hl{each message is a task} that \hl{must be executed by \textbf{one} worker.} In Pub/Sub, each notification is a fact that is delivered to \textbf{all} the interested subscribers.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-work-queue-vs-pub-sub}
+    % \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            mid/.style={draw=violet!65!black, fill=violet!12, thick, rounded corners=2pt, minimum width=1.25cm, minimum height=.8cm, align=center, font=\footnotesize},
+            r/.style={draw=Green3!70!black, fill=green!9, thick, rounded corners=2pt, minimum width=1cm, minimum height=.6cm, font=\footnotesize},
+            m/.style={draw=#1, fill=#1!20, minimum size=.42cm, inner sep=0pt, font=\scriptsize\bfseries},
+            a/.style={->, thick, black!60}
+        ]
+        \colorlet{mA}{blue!65!black}
+        \colorlet{mB}{orange!85!black}
+        \foreach \i/\t/\q/\p in {0/{Work queue: one worker}/Queue/W, 1/{Pub/Sub: all subscribers}/{Event\\service}/S} {
+            \begin{scope}[xshift=\i*5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,3.4);
+                \node[font=\bfseries] at (2.75,3.06) {\t};
+                \node[m=mA] at (.4,1.4) {2};
+                \node[m=mB] at (.88,1.4) {1};
+                \node[mid] (q\i) at (2.2,1.4) {\q};
+                \draw[a] (1.15,1.4) -- (q\i);
+                \node[r] (x\i) at (4.75,2.1) {$\p_1$};
+                \node[r] (y\i) at (4.75,.7) {$\p_2$};
+                \draw[a] (q\i) -- (x\i);
+                \draw[a] (q\i) -- (y\i);
+            \end{scope}
+        }
+        \node[m=mB] at (3.55,1.77) {1};
+        \node[m=mA] at (3.55,1.03) {2};
+        \begin{scope}[xshift=5.8cm]
+            \node[m=mB] at (3.7,1.81) {1};
+            \node[m=mA] at (3.25,1.69) {2};
+            \node[m=mB] at (3.7,.99) {1};
+            \node[m=mA] at (3.25,1.11) {2};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Work queue vs publish/subscribe.} The queue \emph{divides} the messages among the workers, whereas the event service gives \emph{every} subscriber its own copy.}
+    \label{fig:modeling-work-queue-vs-pub-sub}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{unlink} \textbf{Decoupling Between Components}}
+\end{flushleft}
+One of the main advantages of the Pub/Sub model is \definition{Loose Coupling}, where \hl{components can interact without directly depending on each other.} This independence can be expressed along three dimensions:
+\begin{enumerate}
+    \item \definition{Space Decoupling}: pubs and subs do \hl{\textbf{not} need to know each other's identity or location.}
+
+    \item \definition{Synchronization Decoupling}: pubs can \hl{continue} their \hl{execution without waiting} for subs to
+        receive or process the notifications.
+
+    \item \definition{Time Decoupling}: pubs and subs do \hl{not need to be active at the same time.}
+\end{enumerate}
+\textcolor{Red2}{\faIcon{exclamation-triangle}} While the first two dimensions arise naturally from asynchronous Pub/Sub communication, the \textbf{third one is not automatically guaranteed}: it \hl{requires an event service that
+retains notifications} so that temporarily disconnected subscribers can receive them when they reconnect.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-pub-sub-time-decoupling}
+    % \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            line/.style={thick, black!40},
+            on/.style={line width=5pt, green!45},
+            a/.style={->, thick, violet!65!black},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \foreach \i/\t in {0/Without storage, 1/With storage} {
+            \begin{scope}[xshift=\i*5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,4.8);
+                \node[font=\bfseries] at (2.75,4.46) {\t};
+                \node[anchor=west, font=\footnotesize] at (.05,3.6) {Publisher};
+                \node[anchor=west, font=\footnotesize] at (.05,2.6) {Service};
+                \node[anchor=west, font=\footnotesize] at (.05,1.6) {Subscriber};
+                \foreach \y in {3.6,2.6,1.6} \draw[line] (1.65,\y) -- (5.3,\y);
+                \draw[on] (1.65,1.6) -- (2.2,1.6);
+                \draw[on] (4.1,1.6) -- (5.3,1.6);
+                \node[font=\scriptsize, text=black!60] at (3.15,1.38) {offline};
+                \draw[a] (2.6,3.6) -- (2.8,2.65);
+            \end{scope}
+        }
+        \draw[a, dashed] (2.8,2.6) -- (2.97,1.8);
+        \node[text=Red2] at (3,1.72) {\faIcon{times}};
+        \node[note] at (2.75,.6) {The notification is lost.};
+        \draw[line width=5pt, violet!35] (8.6,2.6) -- (10,2.6);
+        \node[font=\scriptsize, text=violet!65!black] at (9.3,2.85) {stored};
+        \draw[a] (10,2.55) -- (10.2,1.65);
+        \node[note] at (8.55,.6) {The notification is delivered\\when the subscriber returns.};
+    \end{tikzpicture}
+    \caption{\textbf{Time decoupling depends on the event service.} The subscriber is offline when the event is published. It receives the notification only if the service has stored it.}
+    \label{fig:modeling-pub-sub-time-decoupling}
+\end{figure}
+
+\noindent
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Difference between data-centered and event-based.}} Both styles decouple the components, but the \textbf{initiative} is on the opposite side. In a tuple space (Linda), the consumer asks for the data (\textbf{pull}); in Pub/Sub, the infrastructure delivers the notification (\textbf{push}).
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+        \toprule
+        \textbf{Aspect} & \textbf{Data-centered (Linda)} & \textbf{Event-based (Pub/Sub)}\\
+        \midrule
+        We exchange & Data & Notifications of events\\ [.3em]
+        The consumer & Asks (proactive) & Reacts (reactive)\\ [.3em]
+        Selection & A pattern matches a tuple & A subscription matches a notification\\ [.3em]
+        Who receives it? & With \texttt{in}, only one process & All the interested subscribers\\ [.3em]
+        How long does it live? & Until it is withdrawn & It depends on the event service\\
+        \bottomrule
+    \end{tabularx}
+    \caption{Data-centered vs event-based architecture.}
+    \label{tab:modeling-data-centered-vs-event-based}
+\end{table}
+
+\noindent
+\begin{flushleft}
+    \textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{The Price of Loose Coupling}}
+\end{flushleft}
+Adding a new component is easy, but the overall behavior becomes harder to control:
+\begin{itemize}
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{No confirmation}. The publisher does not know whether the subscribers have reacted, or whether anyone received the notification.
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Delivery problems}. Depending on the guarantees of the event service, notifications can be lost, duplicated, late or out of order. For example, a subscriber should be able to receive \texttt{OrderCreated} twice without reserving the products twice.
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Dependence on the infrastructure}. All communication goes through the event service, so its failure or overload affects everyone.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-price-of-loose-coupling}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            title/.style={font=\footnotesize\bfseries, anchor=base},
+            pub/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum size=.6cm, font=\footnotesize},
+            sub/.style={draw=Green3!70!black, fill=green!9, thick, rounded corners=2pt, minimum size=.6cm, font=\footnotesize},
+            off/.style={draw=black!40, fill=black!4, thick, densely dashed, rounded corners=2pt, minimum size=.6cm, font=\footnotesize, text=black!50},
+            es/.style={draw=violet!65!black, fill=violet!12, thick, rounded corners=2pt, minimum width=3cm, minimum height=.55cm, font=\footnotesize},
+            msg/.style={text=orange!85!black, font=\footnotesize, inner sep=1pt, fill=black!2},
+            tok/.style={draw=#1, fill=#1!20, minimum size=.4cm, inner sep=0pt, font=\scriptsize\bfseries},
+            gap/.style={draw=Red2, densely dashed, minimum size=.4cm, inner sep=0pt, font=\scriptsize, text=Red2},
+            a/.style={->, thick, violet!65!black},
+            broken/.style={->, thick, densely dashed, black!40},
+            lab/.style={font=\scriptsize, inner sep=2pt, align=center},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \colorlet{mA}{blue!65!black}
+        \colorlet{mB}{orange!85!black}
+        \colorlet{mC}{violet!65!black}
+        % 1. no confirmation: the outcome never goes back to the publisher
+        \begin{scope}
+            \draw[panel] (0,0) rectangle (3.6,5.4);
+            \node[title] at (1.8,4.98) {No confirmation};
+            \node[pub] (p) at (.95,4.2) {$P$};
+            \node[lab, text=blue!60!black, font=\scriptsize\itshape] at (2.45,4.2) {\dquotes{Did anyone\\react?}};
+            \node[es] (e) at (1.8,2.75) {Event service};
+            \draw[a] (p.south) -- (p.south |- e.north) node[midway, msg] {\faIcon{envelope}};
+            \draw[broken] (2.2,3.03) -- (2.2,3.85) node[midway, msg, text=Red2] {\faIcon{times}};
+            \node[lab, text=Red2, anchor=west] at (2.32,3.42) {no reply};
+            \node[sub] (s1) at (.7,1.6) {$S_1$};
+            \node[sub] (s2) at (1.8,1.6) {$S_2$};
+            \node[off] (s3) at (2.9,1.6) {$S_3$};
+            \draw[a] (s1 |- e.south) -- (s1);
+            \draw[a] (s2 |- e.south) -- (s2);
+            \draw[broken] (s3 |- e.south) -- (s3);
+            \node[lab, text=Green3!65!black] at (.7,1.12) {reacted};
+            \node[lab, text=Red2] at (1.8,1.12) {failed};
+            \node[lab, text=black!55] at (2.9,1.12) {offline};
+            \node[note] at (1.8,.5) {The publisher never\\knows the outcome.};
+        \end{scope}
+        % 2. delivery problems: what is received differs from what was sent
+        \begin{scope}[xshift=3.85cm]
+            \draw[panel] (0,0) rectangle (3.6,5.4);
+            \node[title] at (1.8,4.98) {Delivery problems};
+            \node[lab, anchor=west, font=\scriptsize\bfseries] at (.03,4.4) {Published};
+            \foreach \x/\c/\l in {1.95/mA/1, 2.4/mB/2, 2.85/mC/3} \node[tok=\c] at (\x,4.4) {\l};
+            \draw[thick, black!30] (.15,3.97) -- (3.45,3.97);
+            \node[lab, anchor=west, font=\scriptsize\bfseries] at (.03,3.7) {Received};
+            \foreach \y/\t in {3.2/Lost, 2.6/Duplicated, 2/Late, 1.4/Out of order}
+            \node[lab, anchor=west, text=Red2] at (.03,\y) {\t};
+            \foreach \x/\y/\c/\l in {
+                1.95/3.2/mA/1, 2.85/3.2/mC/3,
+                1.95/2.6/mA/1, 2.4/2.6/mB/2, 2.85/2.6/mB/2, 3.3/2.6/mC/3,
+                1.95/2/mA/1, 2.4/2/mB/2, 3.3/2/mC/3,
+            1.95/1.4/mA/1, 2.4/1.4/mC/3, 2.85/1.4/mB/2}
+            \node[tok=\c] at (\x,\y) {\l};
+            \node[gap] at (2.4,3.2) {\faIcon{times}};
+            \node[font=\scriptsize, text=Red2] at (2.85,2) {\faIcon{clock}};
+            \node[note] at (1.8,.5) {The subscriber must\\handle these cases.};
+        \end{scope}
+        % 3. dependence on the infrastructure: one failure stops everyone
+        \begin{scope}[xshift=7.7cm]
+            \draw[panel] (0,0) rectangle (3.6,5.4);
+            \node[title] at (1.8,4.98) {Single dependency};
+            \node[pub] (p1) at (1.1,4.2) {$P_1$};
+            \node[pub] (p2) at (2.5,4.2) {$P_2$};
+            \node[es, draw=Red2, fill=Red2!12, text=Red2, densely dashed] (e) at (1.8,2.75) {\faIcon{times}\; Event service};
+            \foreach \n in {p1,p2} \draw[broken] (\n.south) -- (\n.south |- e.north) node[midway, msg] {\faIcon{envelope}};
+            \foreach \i/\x in {1/.7,2/1.8,3/2.9} {
+                \node[off] (s\i) at (\x,1.6) {$S_\i$};
+                \draw[broken] (s\i |- e.south) -- (s\i);
+            }
+            \node[lab, text=black!55] at (1.8,1.12) {nobody is notified};
+            \node[note] at (1.8,.5) {If the service fails,\\everyone is affected.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The price of loose coupling.} The publisher receives \emph{no confirmation} of what the subscribers did, the notifications received can \emph{differ} from those published, and all the components \emph{depend} on the event service.}
+    \label{fig:modeling-price-of-loose-coupling}
+\end{figure}
+
+\begin{takeawaysbox}
+    \begin{enumerate}
+        \item \textbf{Components communicate what happened, not what to do.} An event is the occurrence; a notification is the message that describes it.
+
+        \item \textbf{Publish/Subscribe has three roles.} Publishers produce notifications, subscribers register their interests, and the event service matches and delivers.
+
+        \item \textbf{Five properties describe the communication.} It is message-based, asynchronous, multicast, implicit and anonymous.
+
+        \item \textbf{Subscriptions can be topic-based or content-based.} The first is simpler, the second is more expressive.
+
+        \item \textbf{Time decoupling is not automatic.} It requires an event service that stores the notifications.
+
+        \item \textbf{Tuple spaces pull, Pub/Sub pushes.} In the first the consumer asks, in the second it is notified.
+    \end{enumerate}
+\end{takeawaysbox}

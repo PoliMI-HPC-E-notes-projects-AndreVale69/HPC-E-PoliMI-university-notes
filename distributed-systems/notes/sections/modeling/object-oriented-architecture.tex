@@ -1,0 +1,595 @@
+\subsection{Object-Oriented Architecture}\label{sec:modeling--object-oriented-architecture}
+
+In the architectural styles discussed so far, we have focused on \textbf{who \emph{provides} a service} and \textbf{who \emph{consumes} it}. We now investigate \textbf{how the data and the functionality} of a distributed application can be \textbf{organized into components}.
+
+\highspace
+Imagine that several applications need to manipulate a shared bank account. \emph{\textbf{Should each application know the internal structure of the account and directly modify its balance? Or should there be a component that is responsible for both the data and the operations we can perform on it?}} The object-oriented architecture chooses the second option.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{cube} \textbf{Distributed Objects}}
+\end{flushleft}
+\definition{Object-Oriented Architecture} is an architectural style in which a system is organized as a \textbf{collection of interacting objects}, each \textbf{encapsulating its own data} and \textbf{exposing} a well-defined \textbf{interface} through which \textbf{other objects can access or manipulate that data}.
+
+\highspace
+The \textbf{components} of this style are called distributed objects. A \definition{Distributed Object} is an \hl{object whose \textbf{methods} can be \textbf{invoked by other objects} located in \textbf{different processes} or on \textbf{different machines} through a network.} It is characterized by:
+\begin{itemize}
+    \item \textbf{State}: the \hl{data maintained} by the object (e.g., the balance).
+    \item \textbf{Behavior}: the \hl{operations that can be performed} on the state (e.g., withdraw).
+    \item \textbf{Identity}: \hl{what distinguishes this object from the others,} even if they have the same state. For example, two accounts with a balance of $100$ euros are still two different accounts.
+    \item \textbf{Interface}: the public contract defining the \hl{operations accessible to other components.}
+\end{itemize}
+The state and the implementation live in the process hosting the object. \textbf{Clients only hold a} \definition{Remote Object Reference}, which allows them to invoke operations on it. Therefore, two clients can refer to the \textbf{same} remote object \textbf{without keeping their own copies} of its state.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-distributed-object}
+    \begin{tikzpicture}[
+            font=\footnotesize, >={Stealth[length=2mm]},
+            panel/.style={draw=black!55, thick, dashed, rounded corners=3pt, fill=black!2},
+            c/.style={draw=blue!60!black, fill=blue!8, rounded corners=2pt, thick, minimum height=.75cm, align=center}
+        ]
+        \draw[panel] (0,0) rectangle (2.4,2.2);
+        \draw[panel] (4.7,0) rectangle (11.8,2.2);
+        \node[font=\footnotesize\bfseries] at (1.2,1.95) {Host A};
+        \node[font=\footnotesize\bfseries] at (8.25,1.95) {Host B};
+        \node[c, minimum width=1.9cm] (caller) at (1.2,.7) {Client\\application};
+        \draw[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt] (4.9,.12) rectangle (11.6,1.72);
+        \node[font=\footnotesize\bfseries, text=Green3!75!black] at (8.25,1.47) {Account object};
+        \node[c, fill=violet!13, draw=violet!65!black, minimum width=2.8cm] (api) at (6.5,.7) {\texttt{withdraw(amount)}};
+        \node[c, fill=white, draw=black!55, minimum width=2.6cm] (state) at (10.1,.7) {Private state\\\texttt{balance = 100}};
+        \draw[<->, thick, violet!65!black] (caller) -- (api) node[pos=.47, above, align=center] {remote\\invocation};
+        \draw[->, thick, Green3!70!black] (api) -- (state);
+    \end{tikzpicture}
+    \caption{\textbf{A distributed object.} The client can access the balance only indirectly, by invoking the operations exposed by the remote object.}
+    \label{fig:modeling-distributed-object}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-distributed-object-anatomy}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\footnotesize, >={Stealth[length=2mm]},
+            panel/.style={draw=black!55, thick, dashed, rounded corners=3pt, fill=black!2},
+            object/.style={draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt},
+            box/.style={thick, rounded corners=2pt, align=center},
+            client/.style={box, draw=blue!60!black, fill=blue!8, minimum width=2.3cm, minimum height=.6cm},
+            ref/.style={box, draw=orange!80!black, fill=orange!12, minimum width=2.3cm, minimum height=.6cm},
+            api/.style={box, draw=violet!65!black, fill=violet!13},
+            impl/.style={box, draw=Green3!70!black, fill=green!16},
+            state/.style={box, draw=black!55, fill=white},
+            ident/.style={box, draw=Red2, fill=Red2!8, inner sep=3pt},
+            head/.style={font=\footnotesize\bfseries}
+        ]
+        % Hosts
+        \draw[panel] (0,3.65) rectangle (2.9,6.4);
+        \draw[panel] (0,.4) rectangle (2.9,3.15);
+        \draw[panel] (4.7,0) rectangle (13.3,6.8);
+        \node[head] at (1.45,6.1) {Host A};
+        \node[head] at (1.45,2.85) {Host C};
+        \node[head] at (9,6.5) {Host B};
+        % Clients: each one holds only a reference
+        \node[client] at (1.45,5.45) {Client 1};
+        \node[ref] (r1) at (1.45,4.35) {ref.\ to \texttt{acc-1}};
+        \node[client] at (1.45,2.2) {Client 2};
+        \node[ref] (r2) at (1.45,1.1) {ref.\ to \texttt{acc-1}};
+        % First object, with its four characteristics
+        \draw[object] (4.95,1.75) rectangle (13.05,6.2);
+        \node[head, text=Green3!75!black, anchor=west] at (5.1,5.8) {Account object};
+        \node[ident, anchor=east] at (12.85,5.8) {\textbf{Identity}: \texttt{acc-1}};
+        \node[api, minimum width=2.6cm, minimum height=3.2cm] (i1) at (6.45,3.6) {};
+        \node[head, text=violet!65!black] at (6.45,4.9) {Interface};
+        \node[font=\footnotesize\ttfamily, align=left] at (6.45,3.6) {withdraw(x)\\[4pt]deposit(x)\\[4pt]get\_balance()};
+        \node[impl, minimum width=3.9cm, minimum height=1.75cm] (b1) at (10.9,4.325) {};
+        \node[head, text=Green3!65!black] at (10.9,4.9) {Behavior};
+        \node[align=center] at (10.9,4.15) {check the amount,\\update the balance};
+        \node[state, minimum width=3.9cm, minimum height=.95cm] (s1) at (10.9,2.475) {\textbf{State}\\\texttt{balance = 100}};
+        \draw[->, thick, violet!65!black] (i1.east |- b1) -- (b1.west);
+        \draw[<->, thick, Green3!70!black] (b1) -- (s1);
+        % Second object: same state, different identity
+        \draw[object] (4.95,.2) rectangle (13.05,1.5);
+        \node[head, text=Green3!75!black, anchor=west] at (5.1,1.2) {Another account object};
+        \node[ident, anchor=east] at (12.85,.85) {\textbf{Identity}: \texttt{acc-2}};
+        \node[anchor=west] at (5.1,.6) {\textbf{State}: \texttt{balance = 100}};
+        % Remote references
+        \draw[->, thick, orange!80!black] (r1.east) -- (r1.east -| i1.west);
+        \draw[->, thick, orange!80!black] (r2.east) -- (3.8,1.1) |- (i1.west |- 0,2.9);
+        \node[text=orange!80!black, align=center, fill=white, inner sep=1.5pt] at (3.8,5.15) {remote\\object\\reference};
+    \end{tikzpicture}
+    \caption{\textbf{Anatomy of a distributed object.} The two clients hold a reference to the \textbf{same} object (\texttt{acc-1}), not a copy of its state, and can only use its \textbf{interface}. The \textbf{behavior} is the only way to reach the \textbf{state}. The object \texttt{acc-2} has the same state, but a different \textbf{identity}: it is another account.}
+    \label{fig:modeling-distributed-object-anatomy}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{lock} \textbf{Encapsulation and Information Hiding}}
+\end{flushleft}
+Until now we have defined \hl{what a distributed object is}. Now we want to understand \hl{how it manages its data and how other components interact with it}. This introduces two fundamental design principles:
+\begin{itemize}
+    \item \definition{Encapsulation} means \hl{grouping the data and the operations that manipulate it within the same component.}
+
+        It answers the question: \emph{\textbf{who is responsible for the data?}}
+
+    \item \definition{Information Hiding} means \hl{hiding the internal implementation and representation of the data from other components, exposing only a well-defined public interface.}
+
+        It answers the question: \emph{\textbf{what do other components need to know?}} Only the public interface.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-encapsulation-vs-information-hiding}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\footnotesize, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            object/.style={draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt},
+            box/.style={thick, rounded corners=2pt, align=center, minimum height=.6cm},
+            app/.style={box, draw=blue!60!black, fill=blue!8, minimum width=1.6cm},
+            op/.style={box, draw=violet!65!black, fill=violet!13},
+            data/.style={box, draw=black!55, fill=white},
+            secret/.style={box, draw=black!45, dashed, fill=black!8, text=black!60},
+            note/.style={align=center, text=black!70}
+        ]
+        % Left: data and operations are grouped in the same component
+        \draw[panel] (0,0) rectangle (5.9,4.65);
+        \node[font=\small\bfseries] at (2.95,4.37) {Encapsulation};
+        \draw[object] (.4,1.1) rectangle (5.5,4.1);
+        \node[font=\footnotesize\bfseries, text=Green3!75!black] at (2.95,3.82) {Account object};
+        \node[op, minimum width=2cm] (w) at (1.7,3.1) {\texttt{withdraw}};
+        \node[op, minimum width=2cm] (d) at (4.2,3.1) {\texttt{deposit}};
+        \node[data, minimum width=2.8cm] (b) at (2.95,1.6) {\texttt{balance = 100}};
+        \draw[->, thick, Green3!70!black] (w.south) -- ([xshift=-.7cm]b.north);
+        \draw[->, thick, Green3!70!black] (d.south) -- ([xshift=.7cm]b.north);
+        \node[text=Green3!65!black] at (2.95,2.42) {manipulate};
+        \node[note] at (2.95,.57) {Data and operations are \textbf{together}:\\the object is responsible.};
+        % Right: only the interface is visible from outside
+        \begin{scope}[xshift=6.2cm]
+            \draw[panel] (0,0) rectangle (5.9,4.65);
+            \node[font=\small\bfseries] at (2.95,4.37) {Information Hiding};
+            \node[app] (c) at (1.15,2.6) {Client};
+            \draw[object] (2.7,1.1) rectangle (5.6,4.1);
+            \node[op, minimum width=2.5cm] (i) at (4.15,3.65) {\faIcon{eye} interface};
+            \draw[->, thick, violet!65!black] (c.north) |- (i.west) node[pos=.75, above] {sees};
+            \draw[thick, dashed, black!50] (2.7,3.1) -- (5.6,3.1);
+            \node[text=black!60] at (4.15,2.82) {\faIcon{eye-slash} hidden};
+            \node[secret, minimum width=2.5cm] at (4.15,2.2) {how it checks};
+            \node[secret, minimum width=2.5cm] (h) at (4.15,1.5) {how it stores};
+            \draw[thick, dashed, Red2] (c.south) |- (h.west) node[pos=.62, text=Red2, fill=black!2, inner sep=1pt] {\faIcon{times}};
+            \node[note] at (2.95,.57) {Only the interface is \textbf{visible}:\\the rest can change freely.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Encapsulation vs information hiding.} The first decides what goes \emph{inside} the component, the second what is visible from the \emph{outside}.}
+    \label{fig:modeling-encapsulation-vs-information-hiding}
+\end{figure}
+
+\newpage
+
+\begin{examplebox}[: Preserving the Integrity of a Bank Account]
+    Suppose that we impose an \textbf{invariant} (a condition that must always hold): the balance of an account cannot be negative. The balance is $100$ euros and an application tries to withdraw $150$ euros.
+    \begin{center}
+        \tikzsetnextfilename{modeling-encapsulation-direct-vs-interface}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+                app/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.7cm},
+                data/.style={draw=black!55, fill=white, thick, minimum width=2.6cm, minimum height=.65cm, font=\footnotesize\ttfamily},
+                op/.style={draw=violet!65!black, fill=violet!13, thick, rounded corners=2pt, minimum width=2.6cm, minimum height=.65cm, font=\footnotesize\ttfamily},
+                note/.style={font=\footnotesize, align=center, text=black!70}
+            ]
+            % Left: the application manipulates the data directly
+            \draw[panel] (0,0) rectangle (5.5,5);
+            \node[font=\bfseries] at (2.75,4.66) {Direct access to the data};
+            \node[app] (a) at (2.75,3.9) {App};
+            \node[data] (d) at (2.75,1.75) {balance = -50};
+            \draw[->, thick, Red2] (a) -- (d) node[midway, right, font=\footnotesize\ttfamily] {balance -= 150};
+            \node[text=Red2] at (4.45,1.75) {\faIcon{times}};
+            \node[note] at (2.75,.62) {Every application must remember\\to check the rule.};
+            % Right: the object checks the invariant
+            \begin{scope}[xshift=5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,5);
+                \node[font=\bfseries] at (2.75,4.66) {Access through the object};
+                \node[app] (b) at (2.75,3.9) {App};
+                \draw[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt] (1.2,1.25) rectangle (4.3,2.95);
+                \node[op] (w) at (2.75,2.5) {withdraw(150)};
+                \node[data] at (2.75,1.7) {balance = 100};
+                \draw[->, thick, violet!65!black] ([xshift=-.3cm]b.south) -- ([xshift=-.3cm]w.north) node[midway, left, font=\footnotesize] {call};
+                \draw[->, thick, Red2] ([xshift=.3cm]w.north) -- ([xshift=.3cm]b.south) node[midway, right, font=\footnotesize\ttfamily] {False};
+                \node[text=Green3] at (4.75,1.7) {\faIcon{check}};
+                \node[note] at (2.75,.62) {The rule is checked once,\\by the owner of the data.};
+            \end{scope}
+        \end{tikzpicture}
+    \end{center}
+    If the applications update the balance \textbf{directly}, it is enough that \textbf{one} of them forgets the check to break the invariant. Instead, the object provides a method \texttt{withdraw(amount)}:
+\begin{lstlisting}[language=Python]
+class Account:
+    def __init__(self, balance):
+        self._balance = balance
+
+    def withdraw(self, amount):
+        # Conceptual: execute this block atomically.
+        if amount <= 0 or amount > self._balance:
+            return False
+        self._balance -= amount
+        return True
+\end{lstlisting}
+    \begin{itemize}
+        \item \textbf{Encapsulation}: the check and the balance are in the \hl{same component,} so no caller can skip the check.
+        \item \textbf{Information hiding}: if we later store the balance in a database rather than in a variable, \hl{the callers do not change,} as long as the meaning of \texttt{withdraw} remains the same.
+    \end{itemize}
+    \textcolor{Red2}{\faIcon{exclamation-triangle}} Encapsulation by itself does \textbf{not} guarantee thread safety. If two clients call \texttt{withdraw} at the same time, both could pass the check before either updates the balance. Encapsulation tells us \emph{who} must solve the problem (the object, for example with a lock), but the object still has to solve it.
+\end{examplebox}
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{exchange-alt} \textbf{Communication Through Remote Procedure Calls (RPCs)}}
+\end{flushleft}
+\emph{\textbf{How can a component on host A invoke an operation on an object located on host B?}} In a conventional program, a method invocation is a local function call. However, the two hosts \textbf{do not share the same address space}, so a memory reference of A is meaningless on B.
+
+\highspace
+A \definition{Remote Procedure Call (RPC)} is a \textbf{communication mechanism} that \hl{allows a process to \textbf{execute a procedure in another address space} as if it were a local call.} When the \textbf{procedure is a method of a distributed object}, we commonly call it \definition{Remote Method Invocation (RMI)}.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-rpc-vs-rmi}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\footnotesize, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            host/.style={draw=black!55, thick, dashed, rounded corners=3pt, fill=white},
+            box/.style={thick, rounded corners=2pt, align=center, minimum height=.65cm},
+            call/.style={box, draw=blue!60!black, fill=blue!8, minimum width=3.6cm},
+            op/.style={box, draw=violet!65!black, fill=violet!13},
+            data/.style={box, draw=black!55, fill=white},
+            head/.style={font=\footnotesize\bfseries},
+            msg/.style={->, thick, violet!65!black},
+            note/.style={align=center, text=black!70}
+        ]
+        % Left: the target of the call is a procedure
+        \draw[panel] (0,0) rectangle (5.9,7.6);
+        \node[font=\small\bfseries] at (2.95,7.3) {RPC: call a procedure};
+        \draw[host] (.3,5.55) rectangle (5.6,6.95);
+        \node[head, anchor=west] at (.4,6.7) {Host A};
+        \node[call] (c) at (2.95,6.05) {\texttt{withdraw("acc-1", 30)}};
+        \draw[host] (.3,1.3) rectangle (5.6,4.75);
+        \node[head, anchor=west] at (.4,4.47) {Host B};
+        \node[op, minimum width=3.6cm] (p) at (2.95,3.5) {\texttt{withdraw(id, amount)}};
+        \node[data, minimum width=1.9cm] (d1) at (1.75,1.85) {\texttt{acc-1:\ 100}};
+        \node[data, minimum width=1.9cm] (d2) at (4.15,1.85) {\texttt{acc-2:\ 100}};
+        \draw[msg] (c) -- (p);
+        \node[anchor=west, text=black!60] at (3.05,5.15) {\faIcon{network-wired} network};
+        \draw[->, thick, Green3!70!black] ([xshift=-1.2cm]p.south) -- (d1.north) node[midway, right] {finds the account by \texttt{id}};
+        \node[note] at (2.95,.65) {The target is a \textbf{procedure}:\\the account is only an argument.};
+        % Right: the target of the call is a specific object
+        \begin{scope}[xshift=6.2cm]
+            \draw[panel] (0,0) rectangle (5.9,7.6);
+            \node[font=\small\bfseries] at (2.95,7.3) {RMI: call a method of an object};
+            \draw[host] (.3,5.55) rectangle (5.6,6.95);
+            \node[head, anchor=west] at (.4,6.7) {Host A};
+            \node[call] (r) at (2.95,6.05) {\texttt{\textcolor{orange!80!black}{acc1}.withdraw(30)}};
+            \node[text=orange!80!black, anchor=east] at (5.5,6.68) {remote reference};
+            \draw[host] (.3,1.3) rectangle (5.6,4.75);
+            \node[head, anchor=west] at (.4,4.47) {Host B};
+            % The invoked object
+            \draw[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt] (.45,1.45) rectangle (2.85,4);
+            \node[head, text=Green3!75!black] at (1.65,3.75) {Object \texttt{acc-1}};
+            \node[op, minimum width=2.1cm] (m) at (1.65,3.15) {\texttt{withdraw(x)}};
+            \node[data, minimum width=2.1cm, font=\scriptsize] (s) at (1.65,1.9) {\texttt{balance = 100}};
+            \draw[->, thick, Green3!70!black] (m) -- (s);
+            % Another object, not involved in the call
+            \begin{scope}[opacity=.45, text opacity=.45]
+                \draw[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt] (3.05,1.45) rectangle (5.45,4);
+                \node[head, text=Green3!75!black] at (4.25,3.75) {Object \texttt{acc-2}};
+                \node[op, minimum width=2.1cm] (m2) at (4.25,3.15) {\texttt{withdraw(x)}};
+                \node[data, minimum width=2.1cm, font=\scriptsize] (s2) at (4.25,1.9) {\texttt{balance = 100}};
+                \draw[->, thick, Green3!70!black] (m2) -- (s2);
+            \end{scope}
+            \draw[msg] ([xshift=-.75cm]r.south) -- (2.2,4);
+            \node[anchor=west, text=black!60] at (2.3,5.15) {\faIcon{network-wired} network};
+            \node[note] at (2.95,.65) {The target is an \textbf{object}: the reference\\selects whose method is executed.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{RPC vs RMI.} In both cases, host A executes code that lives on host B as if it were local. The difference is the \emph{target} of the call: RPC invokes a \textbf{procedure}, which receives everything it needs as arguments; RMI invokes a \textbf{method} on a specific \textbf{remote object}, which already owns its state. \hl{RMI is therefore RPC applied to distributed objects.}}
+    \label{fig:modeling-rpc-vs-rmi}
+\end{figure}
+
+\noindent
+\textcolor{Green3}{\faIcon{question-circle} \textbf{How does it work?}} The trick is to introduce \textbf{two intermediaries}, one per host:
+\begin{itemize}
+    \item The \textbf{caller talks to} a local \definition{Proxy}, which offers the \hl{same interface as the remote object.}
+    \item On the \textbf{other side}, a \definition{Server Stub} (also called \emph{skeleton}) \hl{receives the requests and calls the real object.}\footnote{%
+            In computer science, a \emph{stub} is a piece of code that acts as a substitute or intermediary for another piece of code, without implementing its actual functionality. In the context of RPC, it's called a \emph{server stub} because it resides on the server side and acts as an intermediary between the incoming network request and the actual method implementation on the server. The \emph{server stub} does not implement the business logic of the method (e.g., \texttt{withdraw()}), but it simply receives the request, decodes its arguments, invokes the actual method and prepares the response.%
+        }
+\end{itemize}
+The timeline of a remote method invocation is shown in \autoref{fig:modeling-remote-method-invocation} and can be summarized as follows:
+\begin{enumerate}
+    \item The \emph{\textbf{caller}} \textbf{invokes a method} on the local \textbf{proxy}.
+    \item The \textbf{proxy encodes} the object reference, the operation and its arguments into a message. This step is called \definition{Marshalling}.\footnote{%
+            It is called \emph{marshalling} because the english verb \emph{to marshal} means \textbf{to arrange or organize things into a particular order}. In distributed systems, marshalling refers to the process of organizing data into a representation suitable for transmission over a network; the opposite process, \emph{unmarshalling}, is the act of reconstructing the data from that representation so that the receiving process can use it.%
+        }
+    \item The \textbf{server stub decodes} the message (\definition{Unmarshalling}) and \textbf{invokes the operation on the actual object}.
+    \item The \textbf{object executes the operation} on its own state and returns a result (or an error).
+    \item The \textbf{result follows the opposite path}: it is encoded (\emph{marshalling}), transmitted, decoded (\emph{unmarshalling}) and delivered to the caller.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-remote-method-invocation}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            actor/.style={draw=black!65, fill=blue!10, thick, rounded corners=2pt, minimum width=2.2cm, minimum height=.75cm, align=center},
+            msg/.style={->, thick, violet!65!black},
+            lifeline/.style={dashed, black!45},
+            codec/.style={draw=orange!80!black, fill=orange!12, thick, rounded corners=2pt, minimum width=1.7cm, minimum height=.48cm, font=\footnotesize}
+        ]
+        % Hosts in the background, so that no line crosses the messages
+        \draw[black!35, fill=black!2, rounded corners=3pt] (-1.25,1) rectangle (4.45,-6.9);
+        \draw[black!35, fill=black!2, rounded corners=3pt] (5.15,1) rectangle (10.85,-6.9);
+        \node[actor] (a) at (0,0) {Caller};
+        \node[actor] (p) at (3.2,0) {Client proxy};
+        \node[actor] (s) at (6.4,0) {Server stub};
+        \node[actor] (o) at (9.6,0) {Account object};
+        \foreach \x in {0,3.2,6.4,9.6} \draw[lifeline] (\x,-.4) -- (\x,-6.75);
+        % Request: the arguments are encoded, then decoded
+        \draw[msg] (0,-0.95) -- (3.2,-0.95) node[midway, above, font=\footnotesize] {\texttt{withdraw(30)}};
+        \node[codec] at (3.2,-1.5) {marshal};
+        \draw[msg] (3.2,-2.15) -- (6.4,-2.15) node[midway, above, font=\footnotesize] {request};
+        \node[codec] at (6.4,-2.7) {unmarshal};
+        \draw[msg] (6.4,-3.4) -- (9.6,-3.4) node[midway, above, font=\footnotesize] {\texttt{withdraw(30)}};
+        % Reply: the result follows the opposite path
+        \draw[msg] (9.6,-4.05) -- (6.4,-4.05) node[midway, above, font=\footnotesize] {\texttt{true}};
+        \node[codec] at (6.4,-4.6) {marshal};
+        \draw[msg] (6.4,-5.25) -- (3.2,-5.25) node[midway, above, font=\footnotesize] {reply};
+        \node[codec] at (3.2,-5.8) {unmarshal};
+        \draw[msg] (3.2,-6.45) -- (0,-6.45) node[midway, above, font=\footnotesize] {\texttt{true}};
+        \node[font=\footnotesize\bfseries] at (1.6,.7) {Host A};
+        \node[font=\footnotesize\bfseries] at (8,.7) {Host B};
+    \end{tikzpicture}
+    \caption{\textbf{Remote method invocation.} The proxy and the stub bridge the two address spaces: whoever sends a message \textbf{marshals} it, whoever receives it \textbf{unmarshals} it. This happens twice, for the arguments and for the result. The caller and the object only see ordinary method calls; the messages in the middle are hidden from both.}
+    \label{fig:modeling-remote-method-invocation}
+\end{figure}
+
+\noindent
+\textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{A remote call looks like a local call, but it is not.}} RPC is an \textbf{abstraction} over the network, it does not eliminate it. A remote call is much slower than a local one and, above all, it can \textbf{fail in ways that a local call cannot}. For example, if the \textbf{reply is lost}, the caller does not know whether the operation was executed. Retrying blindly may execute it twice.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-rpc-lost-reply}
+    \tikzwidth{.85\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            msg/.style={->, thick, violet!65!black},
+            lab/.style={midway, above, sloped, font=\footnotesize},
+            state/.style={draw=Green3!70!black, fill=green!8, rounded corners=2pt, font=\footnotesize\ttfamily, inner sep=3pt, anchor=west}
+        ]
+        \node[font=\bfseries] at (0,.35) {Caller};
+        \node[font=\bfseries] at (5.5,.35) {Account object};
+        \draw[thick, black!50] (0,0) -- (0,-4.5);
+        \draw[thick, black!50] (5.5,0) -- (5.5,-4.5);
+        \node[state] at (5.8,-.2) {balance = 100};
+        \draw[msg] (0,-.4) -- (5.5,-.9) node[lab] {\texttt{withdraw(30)}};
+        \node[state] at (5.8,-1.1) {balance = 70};
+        \draw[msg, dashed] (5.5,-1.35) -- (2.4,-1.65) node[pos=.45, below, sloped, font=\footnotesize] {reply};
+        \node[text=Red2, font=\large] at (2.3,-1.66) {\faIcon{times}};
+        \node[text=Red2, font=\footnotesize, anchor=east] at (2,-1.68) {lost};
+        \node[font=\footnotesize, text=orange!80!black, align=right, anchor=east] at (-.2,-2.5) {No reply:\\try again?};
+        \draw[msg] (0,-2.5) -- (5.5,-3) node[lab] {\texttt{withdraw(30)}};
+        \node[state, draw=Red2, fill=Red2!8] at (5.8,-3.2) {balance = 40};
+        \draw[msg] (5.5,-3.45) -- (0,-3.95) node[midway, below, sloped, font=\footnotesize] {\texttt{true}};
+    \end{tikzpicture}
+    \caption{\textbf{The danger of retrying a remote call.} The first withdrawal is executed, but its reply is lost. The caller tries again and the money is withdrawn twice. With a local call, this ambiguity would not exist.}
+    \label{fig:modeling-rpc-lost-reply}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{project-diagram} \textbf{Relationship with Other Architectural Styles}}
+\end{flushleft}
+\hl{Any object can invoke operations on any other object.} In this sense, it is a \textbf{peer-to-peer model}: there is \textbf{no} permanent \textbf{distinction} between objects that request and objects that provide operations. Nevertheless, it is \textbf{often used to implement client-server applications} (page \hqpageref{def:client-server-architecture}), in which a server hosts the objects and the clients access them through remote references.
+
+\highspace
+There is no contradiction, because the \hl{architectural styles answer different questions}:
+\begin{itemize}
+    \item \textbf{Client-server}: \emph{who requests and who provides the functionality?}
+    \item \textbf{Object-oriented}: \emph{how are the data and their operations grouped into components?}
+    \item \textbf{Service-oriented}: \emph{how is the functionality exposed through contracts?}
+\end{itemize}
+For example, a service can internally be implemented by several distributed objects.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{check-circle} \textbf{Advantages of Object-Oriented Architecture}}
+\end{flushleft}
+\begin{itemize}
+    \item[\textcolor{Green3}{\faIcon{check}}] \textcolor{Green3}{\textbf{Reduced complexity.}} \textbf{Information hiding} hides the complexity of accessing and managing the shared data. Clients \hl{only need to understand the public interface.}
+    \item[\textcolor{Green3}{\faIcon{check}}] \textcolor{Green3}{\textbf{Easier management.}} Since \hl{nobody depends on the internals of an object, the system can reorganize them.} For example, the objects that build a server can be \textbf{moved at run-time} to another host to share the load.
+    \item[\textcolor{Green3}{\faIcon{check}}] \textcolor{Green3}{\textbf{Reusability.}} A component that implements a well-defined abstraction, such as an account, can be \hl{reused by different applications.}
+    \item[\textcolor{Green3}{\faIcon{check}}] \textcolor{Green3}{\textbf{Integration of legacy systems.}} An old component can be \textbf{wrapped} within an object that exposes a modern interface, and then used by new applications.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-object-migration-and-legacy-wrapping}
+    % \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            host/.style={draw=black!55, thick, dashed, rounded corners=3pt, fill=white},
+            app/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.7cm, align=center},
+            obj/.style={draw=Green3!70!black, fill=green!12, thick, rounded corners=2pt, minimum width=.85cm, minimum height=.6cm},
+            call/.style={->, thick, violet!65!black},
+            note/.style={font=\footnotesize, align=center, text=black!70},
+            iface/.style={draw=violet!65!black, fill=violet!13, thick, rounded corners=2pt, minimum width=3.2cm, minimum height=.55cm, font=\footnotesize},
+            secret/.style={draw=black!45, dashed, fill=black!8, text=black!60, thick, rounded corners=2pt, minimum width=1.15cm, minimum height=.5cm, inner xsep=2pt, text height=1.5ex, text depth=.4ex, font=\footnotesize}
+        ]
+        % Top left: the client sees only the interface
+        \begin{scope}[yshift=5.3cm]
+            \draw[panel] (0,0) rectangle (5.5,5);
+            \node[font=\bfseries] at (2.75,4.66) {Reducing complexity};
+            \node[app] (u) at (2.75,3.85) {Client};
+            \draw[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt] (.75,1.2) rectangle (4.75,3);
+            \node[iface] (ui) at (2.75,2.6) {public interface};
+            \node[font=\footnotesize, text=black!60] at (2.75,2.06) {\faIcon{eye-slash} hidden};
+            \node[secret] at (1.5,1.55) {checks};
+            \node[secret] at (2.75,1.55) {locks};
+            \node[secret] at (4,1.55) {storage};
+            \draw[call] (u) -- (ui);
+            \node[note] at (2.75,.62) {The client only needs to understand\\the public interface.};
+        \end{scope}
+        % Top right: an object moves to a less loaded host
+        \begin{scope}[xshift=5.8cm, yshift=5.3cm]
+            \draw[panel] (0,0) rectangle (5.5,5);
+            \node[font=\bfseries] at (2.75,4.66) {Moving an object};
+            \node[app] (c) at (2.75,3.85) {Client};
+            \draw[host] (.25,1.25) rectangle (2.55,2.85);
+            \draw[host] (2.95,1.25) rectangle (5.25,2.85);
+            \node[font=\footnotesize\bfseries] at (1.4,2.62) {Host 1};
+            \node[font=\footnotesize\bfseries] at (3.6,2.62) {Host 2};
+            \node[obj] at (.85,1.75) {$O_1$};
+            \node[obj, dashed, fill=white, text=black!45] (o) at (1.95,1.75) {$O_2$};
+            \node[obj] (n) at (4.6,1.75) {$O_2$};
+            \draw[->, thick, orange!80!black] (o) -- (n);
+            \node[font=\footnotesize, text=orange!80!black] at (3.52,1.95) {move};
+            \draw[call] (c.east) -| (n.north);
+            \node[note] at (2.75,.62) {The client uses the same reference;\\the load is shared.};
+        \end{scope}
+        % Bottom left: several applications share the same abstraction
+        \draw[panel] (0,0) rectangle (5.5,5);
+        \node[font=\bfseries] at (2.75,4.66) {Reusing a component};
+        \node[app, minimum width=1.4cm] (a1) at (1,3.85) {ATM};
+        \node[app, minimum width=1.4cm] (a2) at (2.75,3.85) {Website};
+        \node[app, minimum width=1.4cm] (a3) at (4.5,3.85) {Mobile};
+        \draw[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt] (.9,1.2) rectangle (4.6,3);
+        \node[iface] (ri) at (2.75,2.6) {\texttt{withdraw}, \texttt{deposit}};
+        \node[font=\footnotesize\bfseries, text=Green3!75!black] at (2.75,1.7) {Account object};
+        \draw[call] (a1.south) -- ([xshift=-1.1cm]ri.north);
+        \draw[call] (a2) -- (ri);
+        \draw[call] (a3.south) -- ([xshift=1.1cm]ri.north);
+        \node[note] at (2.75,.62) {The account is written once\\and used by every application.};
+        % Bottom right: a wrapper hides a legacy component
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,5);
+            \node[font=\bfseries] at (2.75,4.66) {Wrapping a legacy system};
+            \node[app] (a) at (2.75,3.85) {New app};
+            \draw[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt] (.9,1.2) rectangle (4.6,3);
+            \node[iface] (i) at (2.75,2.6) {modern interface};
+            \node[draw=black!60, fill=black!12, thick, minimum width=3.2cm, minimum height=.55cm, font=\footnotesize] (l) at (2.75,1.6) {legacy component};
+            \draw[call] (a) -- (i);
+            \draw[call] (i) -- (l) node[midway, right, font=\footnotesize] {translates};
+            \node[note] at (2.75,.62) {The new application never sees\\the old system.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Four benefits of hiding the implementation.} Since clients depend only on the interface, they can ignore the internal details (top left) and share the same component (bottom left). Moreover, we can change \emph{where} an object runs (top right) and \emph{what} is behind its interface (bottom right) without modifying them.}
+    \label{fig:modeling-object-migration-and-legacy-wrapping}
+\end{figure}
+
+\noindent
+\textcolor{Red2}{\faIcon{exclamation-triangle}} These advantages have a \textbf{price}. The middleware must manage remote references (even when an object moves), marshalling, concurrent invocations and failures. \hl{Hiding the details of the communication does not hide the consequences of distribution.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-price-of-distributed-objects}
+    % \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            host/.style={draw=black!55, thick, dashed, rounded corners=3pt, fill=white},
+            app/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.65cm, align=center},
+            obj/.style={draw=Green3!70!black, fill=green!12, thick, rounded corners=2pt, minimum width=.85cm, minimum height=.6cm},
+            codec/.style={draw=orange!80!black, fill=orange!12, thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.5cm, font=\footnotesize},
+            call/.style={->, thick, violet!65!black},
+            lab/.style={font=\footnotesize},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        % Top left: the reference must survive the migration of the object
+        \begin{scope}[yshift=5cm]
+            \draw[panel] (0,0) rectangle (5.5,4.7);
+            \node[font=\bfseries] at (2.75,4.36) {Remote references};
+            \draw[host] (.25,1.2) rectangle (2.55,2.6);
+            \draw[host] (2.95,1.2) rectangle (5.25,2.6);
+            \node[lab, font=\footnotesize\bfseries, ] at (1.4,1.45) {Host 1};
+            \node[lab, font=\footnotesize\bfseries, ] at (4.1,1.45) {Host 2};
+            \node[app] (c) at (2.75,3.6) {Client};
+            \node[obj, dashed, fill=white, text=black!45] (o) at (1.4,2.1) {$O$};
+            \node[obj] (n) at (4.1,2.1) {$O$};
+            \draw[->, thick, dashed, Red2] (c.west) -| (o.north) node[pos=.72, fill=black!2, inner sep=1pt] {\faIcon{times}};
+            \draw[call] (c.east) -| (n.north);
+            \draw[->, thick, orange!80!black] (o) -- (n) node[midway, above, lab, fill=white, inner sep=1pt, yshift=1pt] {moved};
+            \node[note] at (2.75,.6) {If the object moves, its references\\must still lead to it.};
+        \end{scope}
+        % Top right: marshalling is extra work, so a remote call takes longer than a local one
+        \begin{scope}[xshift=5.8cm, yshift=5cm]
+            \draw[panel] (0,0) rectangle (5.5,4.7);
+            \node[font=\bfseries] at (2.75,4.36) {Marshalling};
+            \node[app] (c) at (1.15,3.7) {Client};
+            \node[obj, minimum width=1.5cm, minimum height=.65cm] (o) at (4.35,3.7) {Object};
+            \node[codec] (m) at (1.15,2.6) {encode};
+            \node[codec] (u) at (4.35,2.6) {decode};
+            \draw[call] (c) -- (m) node[midway, right, lab, font=\footnotesize\ttfamily] {withdraw(30)};
+            \draw[call] (m) -- (u) node[midway, below, lab, font=\footnotesize\ttfamily] {01101...};
+            \draw[call] (u) -- (o);
+            % Timeline: same method, but the remote call encodes and decodes twice
+            \begin{scope}[
+                    seg/.style={thick, font=\scriptsize},
+                    run/.style={seg, draw=Green3!70!black, fill=green!12},
+                    cod/.style={seg, draw=orange!80!black, fill=orange!35},
+                    net/.style={seg, draw=black!45, fill=black!8}
+                ]
+                \node[lab, anchor=west] at (.1,1.8) {Local};
+                \node[lab, anchor=west] at (.1,1.3) {Remote};
+                \draw[run] (1.45,1.62) rectangle node {run} (1.95,1.98);
+                \draw[cod] (1.45,1.12) rectangle node {enc} (2.00,1.48);
+                \draw[net] (2.00,1.12) rectangle node {net} (2.50,1.48);
+                \draw[cod] (2.50,1.12) rectangle node {dec} (3.05,1.48);
+                \draw[run] (3.05,1.12) rectangle node {run} (3.55,1.48);
+                \draw[cod] (3.55,1.12) rectangle node {enc} (4.10,1.48);
+                \draw[net] (4.10,1.12) rectangle node {net} (4.60,1.48);
+                \draw[cod] (4.60,1.12) rectangle node {dec} (5.15,1.48);
+                \draw[<->, thick, Red2] (1.95,1.8) -- (5.15,1.8) node[midway, fill=black!2, inner sep=2pt, font=\footnotesize] {extra time};
+                \draw[densely dotted, thick, Red2] (5.15,1.98) -- (5.15,1.2);
+            \end{scope}
+            \node[note] at (2.75,.6) {\textcolor{orange!80!black}{\textbf{Encoding and decoding}} slow down\\every request and every reply.};
+        \end{scope}
+        % Bottom left: two clients invoke the same object at the same time
+        \draw[panel] (0,0) rectangle (5.5,4.7);
+        \node[font=\bfseries] at (2.75,4.36) {Concurrent invocations};
+        \node[app] (a) at (1.2,3.6) {Client 1};
+        \node[app] (b) at (4.3,3.6) {Client 2};
+        \node[draw=Green3!70!black, fill=green!6, thick, rounded corners=3pt, minimum width=2.8cm, minimum height=.7cm, font=\footnotesize\ttfamily] (s) at (2.75,1.7) {balance = 100};
+        \draw[call] (a.south) -- ([xshift=-.7cm]s.north) node[midway, left, lab, font=\footnotesize\ttfamily, xshift=-1pt, yshift=-3pt] {-80};
+        \draw[call] (b.south) -- ([xshift=.7cm]s.north) node[midway, right, lab, font=\footnotesize\ttfamily, xshift=1pt, yshift=-3pt] {-80};
+        \node[text=Red2, lab, align=center] at (2.75,2.75) {same\\time};
+        \node[note] at (2.75,.6) {Without a lock, both withdrawals\\could pass the check.};
+        % Bottom right: silence has several possible causes
+        \begin{scope}[xshift=5.8cm]
+            \draw[panel] (0,0) rectangle (5.5,4.7);
+            \node[font=\bfseries] at (2.75,4.36) {Failures};
+            \node[app] (c) at (1.15,2.4) {Client};
+            \draw[host] (3.3,1.4) rectangle (5.2,3.4);
+            \node[font=\footnotesize\bfseries] at (4.25,3.15) {Host B};
+            \node[obj, draw=black!45, fill=black!8, text=black!45] (o) at (4.25,2.4) {$O$};
+            \node[text=Red2, lab] at (4.25,1.75) {\faIcon{times} crashed?};
+            \draw[call] ([yshift=.15cm]c.east) -- ([yshift=.15cm]c.east -| 3.3,0) node[midway, above, lab] {call};
+            \draw[call, dashed, Red2] ([yshift=-.15cm]c.east -| 3.3,0) -- ([yshift=-.15cm]c.east) node[midway, below, lab] {no reply};
+            \node[note] at (2.75,.6) {Is the host down or just slow?\\The client cannot tell.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The price of distributed objects.} Four problems that do not exist, or are much simpler, when the objects live in the same process. The middleware can hide the first two almost completely, whereas concurrent invocations and failures remain visible to whoever designs the application.}
+    \label{fig:modeling-price-of-distributed-objects}
+\end{figure}
+
+\highspace
+\begin{takeawaysbox}
+    \begin{enumerate}
+        \item \textbf{Distributed objects combine state and behavior behind an interface.} Clients hold a remote reference, not a copy of the object.
+
+        \item \textbf{Encapsulation and information hiding are not the same.} Encapsulation defines who is responsible for the data; information hiding defines what the others need to know.
+
+        \item \textbf{Components interact through RPC (or RMI).} A proxy and a stub turn a method call into messages. The network still introduces latency, failures and uncertainty.
+
+        \item \textbf{It is a peer-to-peer model}, but it is often used to implement client-server applications.
+
+        \item \textbf{Hiding the internals gives freedom.} Objects can be reused, moved to share the load, or used to wrap legacy systems.
+    \end{enumerate}
+\end{takeawaysbox}

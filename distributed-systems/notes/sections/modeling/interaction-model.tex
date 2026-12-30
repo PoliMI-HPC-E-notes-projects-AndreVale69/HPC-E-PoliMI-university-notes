@@ -1,0 +1,842 @@
+\subsection{Interaction Model}\label{sec:modeling--interaction-model}
+
+Until now, we have discussed the \textbf{software architecture} and the \textbf{run-time architecture} of a distributed system: \emph{which layers} it is built on, \emph{which components} it has and \emph{how they are connected}. However, this is not enough to know \textbf{what happens when the system runs}.
+
+\highspace
+For example, consider two processes that must perform an action at the same time. They can exchange messages, but \textbf{\emph{how long does a message take to arrive? How fast is each process? Can they trust their local clocks?}} The answers to these questions determine what the system can guarantee.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{code-branch} \textbf{Distributed Algorithms}}
+\end{flushleft}
+A \textbf{traditional program} is described by an algorithm, whose steps are \textbf{strictly sequential}. If the process runs faster or slower, usually only the \textbf{performance} changes, \hl{not the result.}
+
+\highspace
+A \textbf{distributed system} is composed of many processes that interact in complex ways, so we need a different description. A \definition{Distributed Algorithm} is a \hl{definition of the steps taken by each process, including the transmission of messages between them.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-distributed-algorithm-timeline}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            lane/.style={draw=black!20, fill=white, rounded corners=3pt},
+            proc/.style={->, thick, black!45},
+            ev/.style={circle, draw=#1, fill=#1!18, text=#1!80!black, thick, inner sep=0pt, minimum size=.48cm, font=\footnotesize\bfseries},
+            msg/.style={->, very thick, violet!65!black},
+            mlab/.style={font=\footnotesize, text=violet!65!black, fill=white, rounded corners=1pt, inner sep=1.5pt},
+            leg/.style={font=\footnotesize, anchor=west, inner sep=2pt}
+        ]
+        \colorlet{evLocal}{blue!65!black}
+        \colorlet{evSend}{orange!85!black}
+        \colorlet{evRecv}{Green3!75!black}
+        \draw[panel] (0,0) rectangle (11.3,6.1);
+        % legend: the three types of step
+        \foreach \x/\c/\t in {2.2/evLocal/local step, 5/evSend/send, 7/evRecv/receive} {
+            \node[ev=\c, minimum size=.3cm] at (\x,5.7) {};
+            \node[leg] at (\x+.2,5.7) {\t};
+        }
+        % one lane per process
+        \foreach \y/\p in {4.6/1, 3/2, 1.4/3} {
+            \draw[lane] (.2,\y-.42) rectangle (11.1,\y+.42);
+            \node[font=\bfseries] at (.65,\y) {$P_\p$};
+            \draw[proc] (1.15,\y) -- (10.9,\y);
+        }
+        % steps, numbered inside each process
+        \foreach \n/\x/\y/\c/\l in {
+            a1/1.9/4.6/evLocal/1, a2/3/4.6/evSend/2, a3/4.9/4.6/evSend/3, a4/8.4/4.6/evRecv/4, a5/9.7/4.6/evLocal/5,
+            b1/4.1/3/evRecv/1, b2/6.2/3/evLocal/2, b3/7.3/3/evSend/3, b4/8.4/3/evSend/4,
+        c1/2.6/1.4/evLocal/1, c2/6.2/1.4/evRecv/2, c3/7.6/1.4/evLocal/3, c4/10/1.4/evRecv/4}
+        \node[ev=\c] (\n) at (\x,\y) {\l};
+        % messages: from a send to the corresponding receive
+        \draw[msg] (a2) -- (b1) node[midway, mlab] {$m_1$};
+        \draw[msg] (a3) -- (c2) node[pos=.25, mlab] {$m_2$};
+        \draw[msg] (b3) -- (a4) node[midway, mlab] {$m_3$};
+        \draw[msg] (b4) -- (c4) node[midway, mlab] {$m_4$};
+        % global time, visible only from outside
+        \draw[->, thick, densely dashed, black!50] (1.15,.6) -- (10.9,.6);
+        \node[font=\footnotesize\itshape, text=black!65, fill=black!2, inner sep=3pt] at (6,.6) {time seen by an external observer};
+    \end{tikzpicture}
+    \caption{\textbf{A distributed execution.} Each process executes its own numbered sequence of steps, and each message connects a send to the corresponding receive. Only an external observer can place all the steps on the same time axis: the processes have no access to such a global time.}
+    \label{fig:modeling-distributed-algorithm-timeline}
+\end{figure}
+
+\noindent
+\textcolor{Red2}{\faIcon{balance-scale}} The big \textbf{difference} is that now the \hl{speed can also change the \textbf{result}.} The \hl{same algorithm}, with the \hl{same inputs}, can \hl{behave differently because the messages arrive in a different \textbf{order}.} For example, imagine that the first process whose request reaches $P_3$ becomes the leader:
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-message-order-changes-result}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            proc/.style={->, thick, black!55},
+            first/.style={->, very thick, Green3!65!black},
+            second/.style={->, thick, dashed, black!50},
+            note/.style={font=\footnotesize, align=center}
+        ]
+        \foreach \i/\t/\w in {0/Execution 1/1, 1/Execution 2/2} {
+            \begin{scope}[xshift=\i*5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,4.2);
+                \node[font=\bfseries] at (2.75,3.86) {\t};
+                \foreach \y/\p in {3.1/1, 2.2/2, 1.3/3} {
+                    \node at (.4,\y) {$P_\p$};
+                    \draw[proc] (.8,\y) -- (5.2,\y);
+                }
+                \node[note] at (2.75,.5) {$P_3$ hears $P_\w$ first: \textbf{$P_\w$ is the leader}.};
+            \end{scope}
+        }
+        \draw[first] (1.3,3.1) -- (2.4,1.3);
+        \draw[second] (1.6,2.2) -- (4,1.3);
+        \draw[second] (7.1,3.1) -- (10,1.3);
+        \draw[first] (7.4,2.2) -- (8.3,1.3);
+    \end{tikzpicture}
+    \caption{\textbf{Same algorithm, different result.} In both executions, $P_1$ and $P_2$ send their request at the same instants. Only the delays of the messages change, and so does the leader.}
+    \label{fig:modeling-message-order-changes-result}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{clock} \textbf{What Influences a Distributed Execution?}}
+\end{flushleft}
+There are \textbf{three factors}:
+\begin{enumerate}
+    \item \definition{Process Execution Speed}: the \hl{rate at which each process proceeds.} It depends on the hardware, the workload and the operating system, so two processes running the same code do not necessarily advance together.
+
+    \item \definition{Communication Delay}: the \hl{performance of the communication channels.} Even two consecutive messages on the same channel can take different times. When we receive a message, we do not know exactly \textbf{when} it was sent.
+
+    \item \definition{Clock Drift}: the \hl{local clock} of each machine \hl{advances} at a slightly \hl{different speed from real time,} and \hl{from the other clocks.}
+
+        The \definition{Clock Drift Rate} measures \hl{how much a clock drifts per unit of time.}
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-three-factors-distributed-execution}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            title/.style={font=\footnotesize\bfseries, anchor=base},
+            proc/.style={->, thick, black!45},
+            dot/.style={circle, draw=#1, fill=#1!18, text=#1!80!black, thick, inner sep=0pt, minimum size=.4cm, font=\scriptsize\bfseries},
+            clock/.style={draw=#1, fill=#1!10, text=#1!80!black, thick, rounded corners=2pt, minimum width=1.05cm, minimum height=.55cm, inner sep=1pt, font=\footnotesize\bfseries},
+            lab/.style={font=\scriptsize, inner sep=2pt, align=center},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \colorlet{cFast}{Green3!75!black}
+        \colorlet{cSlow}{orange!85!black}
+        \colorlet{cReal}{black!55}
+        \foreach \i/\t in {0/1. Process speed, 1/2. Message delay, 2/3. Clock drift} {
+            \draw[panel] (\i*3.85,0) rectangle ++(3.6,4.7);
+            \node[title] at (\i*3.85+1.8,4.28) {\t};
+        }
+        % 1. process speed: the same steps, executed at a different pace
+        \foreach \y/\p in {3.2/1, 1.9/2} {
+            \node at (.35,\y) {$P_\p$};
+            \draw[proc] (.65,\y) -- (3.45,\y);
+        }
+        \foreach \x/\l in {.95/1, 1.45/2, 1.95/3, 2.45/4} \node[dot=cFast] at (\x,3.2) {\l};
+        \foreach \x/\l in {.95/1, 1.95/2, 2.95/3} \node[dot=cSlow] at (\x,1.9) {\l};
+        \node[lab, text=cFast] at (1.7,3.65) {fast: already finished};
+        \node[lab, text=cSlow] at (1.95,1.45) {slow: still at step 3};
+        \node[note] at (1.8,.55) {Same code,\\different pace.};
+        % 2. communication delay: two messages on the same channel
+        \begin{scope}[xshift=3.85cm]
+            \foreach \y/\p in {3.2/1, 1.9/2} {
+                \node at (.35,\y) {$P_\p$};
+                \draw[proc] (.65,\y) -- (3.45,\y);
+            }
+            \draw[->, very thick, cFast] (.85,3.2) -- (1.15,1.93) node[midway, right, lab] {$m_1$};
+            \draw[->, very thick, cSlow] (1.7,3.2) -- (3.1,1.93) node[midway, right=1pt, lab] {$m_2$};
+            \foreach \a/\b/\c/\t in {.85/1.15/cFast/2 ms, 1.7/3.1/cSlow/90 ms} {
+                \draw[densely dotted, thick, \c] (\a,3.2) -- (\a,1.62);
+                \draw[line width=2.5pt, \c] (\a,1.62) -- (\b,1.62);
+                \node[lab, text=\c] at (\a/2+\b/2,1.35) {\t};
+            }
+            \node[note] at (1.8,.55) {Same channel,\\different delays.};
+        \end{scope}
+        % 3. clock drift: the clocks agree at the beginning, not later
+        \begin{scope}[xshift=7.7cm]
+            \node[lab, text=black!65] at (.64,3.85) {real time};
+            \node[lab, text=cFast] at (1.83,3.85) {clock $C_1$};
+            \node[lab, text=cSlow] at (3,3.85) {clock $C_2$};
+            \foreach \x/\c/\a/\b in {.6/cReal/10:00/11:00, 1.8/cFast/10:00/11:02, 3/cSlow/10:00/10:57} {
+                \node[clock=\c] (s) at (\x,3.2) {\a};
+                \node[clock=\c] (e) at (\x,1.9) {\b};
+                \draw[->, thick, black!45] (s) -- (e);
+            }
+            \node[lab, text=cFast] at (1.8,1.45) {ahead};
+            \node[lab, text=cSlow] at (3,1.45) {behind};
+            \node[note] at (1.8,.55) {Same start,\\different readings.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The three factors of a distributed execution.} Processes, channels and clocks do not all proceed at the same speed. The values are only indicative, and the clock drift is exaggerated.}
+    \label{fig:modeling-three-factors-distributed-execution}
+\end{figure}
+
+\newpage
+
+\noindent
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Can we just synchronize the clocks?}} It helps, but it is \textbf{not} a definitive \textbf{solution}. Even if two clocks show the same time now, they immediately \textbf{start to diverge} again, because \textbf{their speeds are different}. The \hl{difference between two clocks at a given instant} is called \definition{Clock Skew}.
+
+\highspace
+Consider two initially synchronized clocks $C_1$ and $C_2$, where one gains a minute per hour and the other loses a minute per hour. Mathematically, given a clock $C_i(t)$ and real time $t$:
+\begin{itemize}
+    \item \textbf{Clock drift} (accumulated error, assuming initial synchronization):
+        \begin{equation}\label{eq:clock-drift}
+            D_i(t)=C_i(t)-t
+        \end{equation}
+
+    \item \textbf{Clock drift rate}:
+        \begin{equation}\label{eq:clock-drift-rate}
+            \rho_i(t)=\frac{d\, C_i(t)}{d\, t}-1
+        \end{equation}
+
+    \item \textbf{Clock skew}:
+        \begin{equation}\label{eq:clock-skew}
+            S_{ij}(t)= \left|C_i(t)-C_j(t)\right|
+        \end{equation}
+\end{itemize}
+Notice that the \hl{\textbf{drift rate} can remain constant} while the \hl{\textbf{drift} and \textbf{skew} increase over time.} Also, two clocks can have zero skew while both are equally inaccurate with respect to real time.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-clock-drift}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            clock/.style={draw=#1, fill=#1!10, text=#1!80!black, thick, rounded corners=2pt, minimum width=1.25cm, minimum height=.62cm, inner sep=1pt, font=\bfseries},
+            row/.style={anchor=east, align=right},
+            lab/.style={font=\footnotesize, inner sep=2pt, align=center}
+        ]
+        \colorlet{cFast}{blue!65!black}
+        \colorlet{cSlow}{orange!80!black}
+        \colorlet{cReal}{black!55}
+        \colorlet{cSkew}{violet!65!black}
+        % names of the rows
+        \node[row, text=black!65] at (-1,4.5) {real time};
+        \node[row, text=cFast] at (-1,3) {clock $C_1$};
+        \node[row, text=cSlow] at (-1,.9) {clock $C_2$};
+        % one column for each observed instant: real time, C1, C2
+        \foreach \i/\x/\r/\a/\b in {
+            0/0/10:00/10:00/10:00, 1/3/11:00/11:01/10:59, 2/6/12:00/12:02/11:58,
+        3/9/12:00/12:00/12:00, 4/12/13:00/13:01/12:59} {
+            \node[clock=cReal] (r\i) at (\x,4.5) {\r};
+            \node[clock=cFast] (a\i) at (\x,3) {\a};
+            \node[clock=cSlow] (b\i) at (\x,.9) {\b};
+        }
+        % drift rate: horizontal, how much one clock advances in one real hour
+        \foreach \i/\j in {0/1, 1/2, 3/4} {
+            \draw[->, thick, cReal] (r\i) -- (r\j) node[midway, above, lab] {$60$ min};
+            \draw[->, very thick, cFast] (a\i) -- (a\j) node[midway, above, lab] {$61$ min};
+            \draw[->, very thick, cSlow] (b\i) -- (b\j) node[midway, below, lab] {$59$ min};
+        }
+        % skew: vertical, difference between the two clocks in the same column
+        \foreach \i/\l in {0/0 min, 1/2 min, 2/4 min, 3/0 min, 4/2 min}
+        \draw[<->, very thick, cSkew] (a\i) -- (b\i) node[midway, right, lab, font=\footnotesize\bfseries] {\l};
+        % synchronization between the third and the fourth column
+        \draw[densely dashed, thick, Green3!70!black] (7.5,.3) -- (7.5,4.95) node[above, lab] {\textbf{synchronize}};
+        % how to read the picture
+        \draw[->, very thick, cFast] (-.6,-.35) -- (.4,-.35) node[right, lab, text=black] {\textbf{Drift rate}: read along a row, \emph{one} clock against real time ($C_1$: $+1$ min/h, $C_2$: $-1$ min/h)};
+        \draw[<->, very thick, cSkew] (-.1,-1.35) -- (-.1,-.7) node[midway, right=.5cm, lab, text=black] {\textbf{Skew}: read down a column, \emph{two} clocks at the same instant ($C_1 - C_2$)};
+    \end{tikzpicture}
+    \caption{\textbf{Clock drift rate vs clock skew.} The \emph{drift rate} is a speed error: in each real hour, $C_1$ always gains one minute and $C_2$ always loses one. The \emph{skew} is the resulting difference between the two clocks at a given instant: it grows from $0$ to $4$ minutes. The synchronization resets the skew, but it does not change the drift rates, so the skew grows again (the values are exaggerated).}
+    \label{fig:modeling-clock-drift}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabularx}{\linewidth}{@{} l >{\raggedright\arraybackslash}X @{}}
+        \toprule
+        \textbf{Concept} & \textbf{Meaning} \\
+        \midrule
+        Clock Drift         & The deviation accumulated by a clock over time relative to an ideal clock. \\
+        Clock Drift Rate    & How fast or slowly a clock runs compared to an ideal clock. \\
+        Clock Skew          & The difference between the readings of two clocks at a given instant. \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Comparison of clock drift, drift rate and skew
+    in distributed systems.}
+    \label{tab:modeling-clock-drift-skew}
+\end{table}
+
+\newpage
+
+\noindent
+We have seen that distributed execution is primarily influenced by three factors (\autoref{fig:modeling-three-factors-distributed-execution}, \autopageref{fig:modeling-three-factors-distributed-execution}): process execution speed (\emph{how long does a process take to execute an operation?}), message transmission delay (\emph{how long does a message take to reach its destination?}), clock drift rate (\emph{how accurately can a process measure elapsed time?}). But the fundamental question is: \emph{\textbf{can we establish known bounds on these uncertainties?}}
+
+\highspace
+The \definition{Interaction Model} \hl{defines the \textbf{timing assumptions} we make about these three factors.} These assumptions determine \hl{what distributed algorithms can guarantee about the execution of the system.} There are two extreme choices: \emph{synchronous} and \emph{asynchronous} systems.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{stopwatch} \textbf{Synchronous Distributed Systems}}
+\end{flushleft}
+A \definition{Synchronous Distributed System} is a system in which all three factors (\autoref{fig:modeling-three-factors-distributed-execution}, \autopageref{fig:modeling-three-factors-distributed-execution}) have \hl{known bounds}:
+\begin{enumerate}
+    \item The \hl{time to execute each \textbf{step of a process}} has known lower and upper bounds.
+    \item \hl{Each \textbf{message} is received within a known bounded time,} between $d_{\min}$ and $d_{\max}$.
+    \item The \hl{\textbf{clock} of each process has a drift rate,} with respect to real time, with a known bound.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-synchronous-three-bounds}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            title/.style={font=\footnotesize\bfseries, anchor=base},
+            proc/.style={->, thick, black!45},
+            bound/.style={densely dashed, thick, cBound},
+            window/.style={fill=cBound!25},
+            actual/.style={->, very thick, cActual},
+            lab/.style={font=\scriptsize, inner sep=2pt, align=center},
+            note/.style={font=\footnotesize, align=center, text=black!70}
+        ]
+        \colorlet{cBound}{Green3!75!black}
+        \colorlet{cActual}{orange!90!black}
+        \foreach \i/\t in {0/1. Process step, 1/2. Message delay, 2/3. Clock drift rate} {
+            \draw[panel] (\i*3.85,0) rectangle ++(3.6,4.9);
+            \node[title] at (\i*3.85+1.8,4.48) {\t};
+        }
+        % 1. process step: it ends between the minimum and the maximum duration
+        \fill[window] (1.6,2.2) rectangle (2.9,3);
+        \draw[proc] (.65,2.6) -- (3.45,2.6);
+        \node at (.35,2.6) {$P_1$};
+        \draw[line width=4pt, cActual] (.85,2.6) -- (2.3,2.6);
+        \draw[thick, black!55] (.85,2.2) -- (.85,3);
+        \foreach \x/\l in {1.6/min, 2.9/max} {
+            \draw[bound] (\x,2.2) -- (\x,3);
+            \node[lab, text=cBound] at (\x,1.95) {\l};
+        }
+        \node[lab, text=black!65] at (.85,1.95) {start};
+        \node[lab, text=cActual] at (1.55,3.75) {actual step};
+        \draw[->, thin, cActual] (1.4,3.58) -- (1.3,2.72);
+        \node[lab, text=cBound] at (2.55,3.2) {ends here};
+        \node[note] at (1.8,.75) {A step never takes\\longer than \textbf{max}.};
+        % 2. message delay: it arrives between d_min and d_max
+        \begin{scope}[xshift=3.85cm]
+            \fill[cBound!12] (.85,3.5) -- (1.6,2.2) -- (2.9,2.2) -- cycle;
+            \foreach \y/\p in {3.5/1, 2.2/2} {
+                \node at (.35,\y) {$P_\p$};
+                \draw[proc] (.65,\y) -- (3.45,\y);
+            }
+            \draw[line width=4pt, cBound!45] (1.6,2.2) -- (2.9,2.2);
+            \foreach \x/\l in {1.6/$d_{\min}$, 2.9/$d_{\max}$} {
+                \draw[bound] (.85,3.5) -- (\x,2.2);
+                \node[lab, text=cBound] at (\x,1.92) {\l};
+            }
+            \draw[actual] (.85,3.5) -- (2.2,2.23);
+            \node[lab, text=black!65] at (.85,3.75) {send};
+            \node[lab, text=cActual] at (2.6,3.1) {actual\\message};
+            \node[note] at (1.8,.75) {A message never arrives\\after $\boldsymbol{d_{\max}}$.};
+        \end{scope}
+        % 3. clock drift rate: the clock stays inside a cone around real time
+        \begin{scope}[xshift=7.7cm]
+            \fill[cBound!12] (.6,1.9) -- (2.5,3.85) -- (3.05,2.95) -- cycle;
+            \draw[proc] (.6,1.9) -- (3.4,1.9);
+            \draw[proc] (.6,1.9) -- (.6,4.15);
+            \node[lab, text=black!65, anchor=north east] at (3.45,1.85) {real time $t$};
+            \node[lab, text=black!65, rotate=90] at (.38,3.05) {clock $C(t)$};
+            \draw[bound] (.6,1.9) -- (2.5,3.85);
+            \draw[bound] (.6,1.9) -- (3.05,2.95);
+            \draw[thick, black!45] (.6,1.9) -- (2.8,3.5);
+            \draw[actual] (.6,1.9) .. controls (1.3,2.6) and (1.8,2.65) .. (2.7,3.2);
+            \node[note] at (1.8,.75) {A clock never leaves\\the green area.};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{The three bounds of a synchronous system.} The actual values (orange) are still unpredictable, but they always fall inside a known green area. In the third panel, the clock is initially synchronized, and the grey line is a perfect clock.}
+    \label{fig:modeling-synchronous-three-bounds}
+\end{figure}
+
+\noindent
+\textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{Synchronous does not mean simultaneous.}} Messages still take time, processes still have different speeds, and clocks still show different values. It means that the \hl{uncertainty is limited, and we know the limit.} Therefore, we can reason about the \textbf{worst case}. For example, if a message takes at most $100$ ms and it has not arrived after $100$ ms, we are sure that something went wrong.
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{hourglass-half} \textbf{Asynchronous Distributed Systems}}
+\end{flushleft}
+An \definition{Asynchronous Distributed System} is a system in which there are \hl{no bounds} on process execution speeds, message transmission delays and clock drift rates. It is a good description of the Internet, where nobody can promise a maximum delay.
+
+\highspace
+\textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{Unbounded does not mean infinite.}} If nothing fails, the message \textbf{does arrive}, but we cannot say \textbf{when}. There is a crucial difference between \dquotes{it will arrive \emph{eventually}} (asynchronous) and \dquotes{it will arrive \emph{within 100 ms}} (synchronous). Consequently, \hl{whatever timeout we choose, a correct message may arrive just after it.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-synchronous-vs-asynchronous-delay}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            proc/.style={->, thick, black!45},
+            msg/.style={->, very thick, cMsg},
+            maybe/.style={->, thick, densely dashed, cMsg},
+            timeout/.style={thick, densely dashed, Red2},
+            lab/.style={font=\scriptsize, inner sep=2pt, align=center},
+            note/.style={font=\footnotesize, align=center}
+        ]
+        \colorlet{cBound}{Green3!75!black}
+        \colorlet{cMsg}{orange!90!black}
+        \foreach \i/\t in {0/{Synchronous: known bounds}, 1/{Asynchronous: no bounds}} {
+            \begin{scope}[xshift=\i*5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,4.3);
+                \node[font=\footnotesize\bfseries, anchor=base] at (2.75,3.9) {\t};
+            \end{scope}
+        }
+        % synchronous: the message can only arrive between d_min and d_max
+        \fill[cBound!12] (1,3) -- (1.7,1.6) -- (3.3,1.6) -- cycle;
+        \fill[Red2!10] (3.3,1.38) rectangle (5.1,1.82);
+        \foreach \y/\p in {3/1, 1.6/2} {
+            \node at (.4,\y) {$P_\p$};
+            \draw[proc] (.75,\y) -- (5.3,\y);
+        }
+        \draw[line width=4pt, cBound!45] (1.7,1.6) -- (3.3,1.6);
+        \draw[densely dashed, thick, cBound] (1,3) -- (1.7,1.6) (1,3) -- (3.3,1.6);
+        \draw[msg] (1,3) -- (2.5,1.63);
+        \draw[timeout] (3.3,1.38) -- (3.3,3.2) node[above, lab, text=Red2] {timeout $= d_{\max}$};
+        \node[lab, text=black!65] at (1,3.25) {send};
+        \node[lab, text=cBound] at (1.7,1.17) {$d_{\min}$};
+        \node[lab, text=cBound] at (3.3,1.17) {$d_{\max}$};
+        \node[lab, text=Red2] at (4.3,2.05) {no arrivals};
+        \node[note] at (2.75,.5) {Timeout expired:\\\textbf{something has failed}.};
+        % asynchronous: whatever the timeout, the message may arrive later
+        \begin{scope}[xshift=5.8cm]
+            \fill[cMsg!10] (1,3) -- (1.4,1.6) -- (5.1,1.6) -- (5.1,2.05) -- cycle;
+            \foreach \y/\p in {3/1, 1.6/2} {
+                \node at (.4,\y) {$P_\p$};
+                \draw[proc] (.75,\y) -- (5.3,\y);
+            }
+            \foreach \x in {1.6, 2.6, 4.5} \draw[maybe] (1,3) -- (\x,1.63);
+            \draw[timeout] (3.3,1.38) -- (3.3,3.2) node[above, lab, text=Red2] {any timeout};
+            \node[lab, text=black!65] at (1,3.25) {send};
+            \node[lab, text=cMsg] at (2.1,1.2) {maybe here\ldots};
+            \node[lab, text=cMsg] at (4.4,1.2) {\ldots or even later};
+            \node[note] at (2.75,.5) {Timeout expired:\\\textbf{failed, or just slow?}};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Synchronous vs.\ asynchronous message transmission.} In a synchronous system, a message can only arrive in the green interval, so silence after $d_{\max}$ reveals a failure. In an asynchronous system, no timeout can exclude that the message is still traveling.}
+    \label{fig:modeling-synchronous-vs-asynchronous-delay}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{balance-scale} \textbf{How Are the Two Models Related?}}
+\end{flushleft}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{@{}l l l@{}}
+        \toprule
+        \textbf{Aspect} & \textbf{Synchronous} & \textbf{Asynchronous}\\
+        \midrule
+        Process steps & Known bounds & No bounds\\
+        Message delay & Known bounds & No bounds\\
+        Clock drift rate & Known bound & No bound\\
+        When a timeout expires & Something has failed & We can only suspect it\\
+        \bottomrule
+    \end{tabular}
+    \caption{Synchronous vs.\ asynchronous distributed systems.}
+    \label{tab:modeling-synchronous-vs-asynchronous}
+\end{table}
+
+\noindent
+There is an important relationship between them: \hl{any solution that is valid for an asynchronous system is also valid for a synchronous one, but not vice versa.}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Why?}} An \hl{asynchronous algorithm works for \textbf{any} delay,} so it also works when the delays happen to be bounded. On the contrary, a synchronous algorithm may \textbf{rely} on the bounds (e.g., \dquotes{after $100$ ms I am sure that...}), and it can fail when they do not exist.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-synchronous-subset-asynchronous}
+    \tikzwidth{.85\linewidth}
+    \begin{tikzpicture}[font=\small, >={Stealth[length=2mm]}]
+        \draw[draw=violet!65!black, fill=violet!7, thick, rounded corners=14pt] (0,0) rectangle (6.6,3.6);
+        \draw[draw=Green3!70!black, fill=green!14, thick, rounded corners=12pt] (.4,.35) rectangle (3.7,2.75);
+        \node[font=\bfseries, text=violet!65!black] at (3.3,3.2) {Asynchronous executions};
+        \node[align=center, text=Green3!50!black] at (2.05,1.55) {\textbf{Synchronous}\\\textbf{executions}\\\footnotesize delay $\leq d_{\max}$};
+        \node[align=center, font=\footnotesize] at (5.15,1.55) {arbitrarily\\long delays};
+        \node[anchor=west, align=left, font=\footnotesize, text=violet!65!black] (a) at (7.3,2.7) {An \textbf{asynchronous} algorithm\\is correct in the whole area.};
+        \node[anchor=west, align=left, font=\footnotesize, text=Green3!50!black] (s) at (7.3,.9) {A \textbf{synchronous} algorithm\\is guaranteed to be correct\\only in the green area.};
+        \draw[->, thick, violet!65!black] (a.west) -- (6.65,2.7);
+        \draw[->, thick, Green3!60!black] (s.west) -- (3.75,.9);
+    \end{tikzpicture}
+    \caption{\textbf{Every synchronous execution is also a possible asynchronous execution.} Therefore, an algorithm that is correct for all the asynchronous executions is also correct for the synchronous ones.}
+    \label{fig:modeling-synchronous-subset-asynchronous}
+\end{figure}
+
+\highspace
+\begin{remarkbox}[: Real systems are in the middle]
+    A real system is usually well-behaved for long periods, \textbf{interrupted by moments of congestion or overload}. This intermediate situation is called \definition{Partial Synchrony}: the \hl{bounds exist, but they hold only \emph{after some unknown time}.} It will be useful when we talk about consensus.
+\end{remarkbox}
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{users} \textbf{The Pepperland Example}}
+\end{flushleft}
+A classic example shows why these assumptions are so important. The \definition{Pepperland Example} is a \textbf{fictional scenario} used to \hl{illustrate the difficulty of coordinating distributed processes through unreliable communication.}
+
+\highspace
+In the land of Pepperland, two divisions $D_1$ and $D_2$ are encamped on two hills, and the enemy is in the valley between them:
+\begin{itemize}
+    \item The divisions are \textbf{safe} as long as they remain in their encampments.
+    \item If both \textbf{charge at the same time}, they win; otherwise, they lose.
+    \item The two generals can communicate only through \textbf{messengers} who cross the valley. For now, we assume that the messengers are \textbf{never captured}, so they always arrive.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-pepperland-valley}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            bubble/.style={rectangle callout, callout relative pointer={(0,-.4)}, callout pointer width=2.2mm, draw=black!45, fill=white, rounded corners=3pt, font=\footnotesize\itshape, inner sep=4pt},
+            role/.style={font=\footnotesize, align=center},
+            % height of the terrain: two hills with a flat top, at x = -3.2 and x = 3.2
+            declare function={
+                hill(\x,\y) = 1.7*exp(-((\x*\x/2.3+\y*\y/2.3)^2));
+                land(\x,\y) = hill(\x+3.2,\y)+hill(\x-3.2,\y);
+                route(\x) = -.55-.75*cos(\x*180/5.2);
+            }
+        ]
+        \begin{axis}[
+                hide axis, clip=false, scale only axis,
+                x={(1cm,0cm)}, y={(.2cm,.46cm)}, z={(0cm,1cm)},
+                xmin=-5.2, xmax=5.2, ymin=-2.6, ymax=2.2, zmin=0, zmax=3.5,
+                colormap={grass}{color=(Green3!60!black) color=(Green3!28) color=(green!5)}
+            ]
+            % terrain, drawn from back to front; the colour simulates a light from the left
+            \addplot3[
+                surf, z buffer=none, shader=faceted, faceted color=Green3!75!black!55, line width=.1pt,
+                domain=-5.2:5.2, y domain=2.2:-2.6, samples=53, samples y=29,
+                point meta={land(x+.1,y)-land(x-.1,y)+.6*(land(x,y+.1)-land(x,y-.1))},
+                point meta min=-.45, point meta max=.45
+            ] {land(x,y)};
+            % messenger, walking on the terrain in front of the enemy
+            \addplot3[white, line width=3pt, line cap=round, domain=-2.6:2.6, samples=60, samples y=0] ({x},{route(x)},{land(x,route(x))+.03});
+            \addplot3[->, very thick, densely dashed, violet!80!black, domain=-2.6:2.6, samples=60, samples y=0] ({x},{route(x)},{land(x,route(x))+.03});
+            % tents: x, y, z of the centre, half side, colour
+            \newcommand{\tent}[5]{
+                \edef\drawtent{
+                    \noexpand\filldraw[draw=#5, fill=#5!50, line join=round] (axis cs:{#1+#4},{#2-#4},#3) -- (axis cs:{#1+#4},{#2+#4},#3) -- (axis cs:#1,#2,{#3+1.7*#4}) -- cycle;
+                    \noexpand\filldraw[draw=#5, fill=#5!20, line join=round] (axis cs:{#1-#4},{#2-#4},#3) -- (axis cs:{#1+#4},{#2-#4},#3) -- (axis cs:#1,#2,{#3+1.7*#4}) -- cycle;
+                    \noexpand\fill[#5!80] (axis cs:{#1-.3*#4},{#2-#4},#3) -- (axis cs:{#1+.3*#4},{#2-#4},#3) -- (axis cs:#1,{#2-.45*#4},{#3+.93*#4}) -- cycle;
+                    \noexpand\draw[thick, draw=#5] (axis cs:#1,#2,{#3+1.7*#4}) -- (axis cs:#1,#2,{#3+2.7*#4});
+                    \noexpand\fill[#5] (axis cs:#1,#2,{#3+2.7*#4}) -- (axis cs:{#1+.7*#4},#2,{#3+2.4*#4}) -- (axis cs:#1,#2,{#3+2.1*#4}) -- cycle;
+                }\drawtent
+            }
+            \tent{-3.2}{0}{1.7}{.42}{blue!60!black}
+            \tent{3.2}{0}{1.7}{.42}{blue!60!black}
+            \tent{0}{1.25}{0}{.27}{Red2}
+            \tent{-.75}{.45}{0}{.27}{Red2}
+            \tent{.75}{.45}{0}{.27}{Red2}
+            % labels
+            \node[role, text=Red2, anchor=south] at (axis cs:0,1.25,.8) {\textbf{Enemy}};
+            \node[draw=violet!80!black, fill=white, thick, rounded corners=3pt, inner sep=2.8pt, text=violet!80!black] at (axis cs:.1,-2,0) {\faIcon{walking}\ \textbf{Messenger} (message)};
+            \node[role, text=blue!60!black, anchor=east] at (axis cs:-3.75,0,2.15) {\textbf{Division $D_1$}\\(process)};
+            \node[role, text=blue!60!black, anchor=west] at (axis cs:3.75,0,2.15) {\textbf{Division $D_2$}\\(process)};
+            \coordinate (q1) at (axis cs:-3.2,0,3.5);
+            \coordinate (q2) at (axis cs:3.2,0,3.5);
+            % crossing time
+            \draw[<->, thick, orange!80!black] (axis cs:-2.6,-2.6,-.3) -- (axis cs:2.6,-2.6,-.3) node[midway, below, font=\footnotesize] {time to cross the valley = communication delay};
+        \end{axis}
+        % what each general says (outside the axis, otherwise the pointers are misplaced)
+        \node[bubble] at (q1) {\dquotes{I want to lead!}};
+        \node[bubble] at (q2) {\dquotes{When do we charge?}};
+    \end{tikzpicture}
+    \caption{\textbf{Pepperland.} The generals are the processes, and the messengers are the messages. The time to cross the valley is the communication delay.}
+    \label{fig:modeling-pepperland-valley}
+\end{figure}
+
+\noindent
+The generals must agree on \textbf{two things}: \emph{\textbf{who}} will lead the charge, and \emph{\textbf{when}} the charge will take place. They look similar, but they are very different problems.
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Can they agree on \emph{who} leads, in asynchronous Pepperland?}} Yes. For example, \hl{each general sends the size of the division to the other, and the largest division leads} (in case of a tie, $D_1$ leads). Once both generals know both numbers, they \textbf{reach the same conclusion independently}. It does not matter whether the messenger takes five minutes or three hours, because the messenger \textbf{eventually arrives} and the content does not depend on time.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-pepperland-asynchronous-leader}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2.2mm]},
+            lane/.style={fill=black!5, rounded corners=3pt},
+            wait/.style={fill=black!14, draw=black!35, rounded corners=2pt},
+            known/.style={fill=blue!16, draw=blue!60!black, thick, rounded corners=2pt},
+            division/.style={anchor=east, align=center, text=blue!60!black},
+            chip/.style={fill=white, draw=#1, text=#1, rounded corners=2pt, inner sep=2.5pt, font=\footnotesize}
+        ]
+        \node[division] at (0,2.7) {\faIcon{flag}\ $\boldsymbol{D_1}$\\[-1pt]\footnotesize 500 soldiers};
+        \node[division] at (0,0) {\faIcon{flag}\ $\boldsymbol{D_2}$\\[-1pt]\footnotesize 300 soldiers};
+        % what each general knows over time
+        \fill[lane] (.2,2.4) rectangle (11.3,3);
+        \fill[lane] (.2,-.3) rectangle (11.3,.3);
+        \draw[wait] (.8,2.4) rectangle (7.7,3) node[midway, text=black!65] {knows only 500: waits};
+        \draw[known] (7.7,2.4) rectangle (11.3,3) node[midway] {$500>300$: \textbf{$\boldsymbol{D_1}$ leads}};
+        \draw[wait] (.8,-.3) rectangle (2.7,.3) node[midway, text=black!65] {waits};
+        \draw[known] (2.7,-.3) rectangle (11.3,.3) node[midway] {$500>300$: \textbf{$\boldsymbol{D_1}$ leads}};
+        % messengers
+        \draw[->, very thick, dashed, violet!80!black] (.8,.3) -- (7.7,2.36) node[chip=violet!80!black, pos=.62, solid, thin] {\faIcon{walking}\ 3 hours};
+        \draw[->, very thick, Green3!65!black] (.8,2.4) -- (2.7,.34);
+        \node[chip=Green3!55!black, anchor=west] at (1.75,1.75) {\faIcon{walking}\ 5 minutes};
+        \fill[blue!60!black] (.8,2.4) circle (2.2pt) (.8,.3) circle (2.2pt);
+        \node[anchor=south] at (.95,3) {\dquotes{I have 500}};
+        \node[anchor=north] at (.95,-.3) {\dquotes{I have 300}};
+        % both generals decide the same
+        \draw[<->, very thick, orange!85!black] (9.5,.36) -- (9.5,2.34) node[midway, right, align=left, font=\small\bfseries] {same\\conclusion};
+        \draw[->, thick, black!50] (2.7,-.62) -- (11.3,-.62) node[midway, below, inner sep=2pt, font=\footnotesize] {time};
+    \end{tikzpicture}
+    \caption{\textbf{Agreeing on who leads in asynchronous Pepperland.} The two messengers take very different times, but both generals eventually compare the same two numbers. The delay changes \emph{when} they know the leader, not \emph{who} the leader is.}
+    \label{fig:modeling-pepperland-asynchronous-leader}
+\end{figure}
+
+\noindent
+\textcolor{Red2}{\faIcon{times-circle} \textbf{Can they \emph{charge together}, in asynchronous Pepperland?}} No. There are two natural strategies, and \textbf{both fail}:
+\begin{itemize}
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Strategy 1: Send \dquotes{charge!}}. The messenger may take five minutes or three hours, and the leader does not know which. Therefore, the leader does not know how long to wait before charging.
+    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Strategy 2: Send \dquotes{charge at 10:00}}. The clocks of the two divisions may show different times, and we have no bound on the difference. Furthermore, the messenger may arrive after 10:00.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-pepperland-asynchronous-charge}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2.2mm]},
+            lane/.style={fill=black!5, rounded corners=3pt},
+            wait/.style={fill=black!14, draw=black!35, rounded corners=2pt},
+            leader/.style={fill=blue!16, draw=blue!60!black, thick, rounded corners=2pt},
+            good/.style={fill=Green3!25, draw=Green3!65!black, thick, rounded corners=2pt},
+            bad/.style={fill=Red2!18, draw=Red2, thick, rounded corners=2pt},
+            fast/.style={->, very thick, Green3!65!black},
+            slow/.style={->, very thick, dashed, Red2},
+            division/.style={anchor=east, text=blue!60!black},
+            title/.style={anchor=south east, fill=blue!60!black, text=white, rounded corners=2pt, inner sep=3pt, font=\footnotesize\bfseries},
+            window/.style={fill=blue!7, draw=blue!45, dashed},
+            result/.style={anchor=north, align=center, inner sep=2pt}
+        ]
+        % ---------------- first strategy: "charge!" ----------------
+        \node[title] at (11.3,2.65) {Strategy 1};
+        \node[division] at (0,2.25) {\faIcon{flag}\ $\boldsymbol{D_1}$};
+        \node[division] at (0,0) {\faIcon{flag}\ $\boldsymbol{D_2}$};
+        \fill[lane] (.2,1.97) rectangle (11.3,2.53);
+        \fill[lane] (.2,-.28) rectangle (11.3,.28);
+        \draw[window] (2.6,1.97) rectangle (4.9,-.28); % when D1 charges
+        \draw[wait] (.8,1.97) rectangle (2.6,2.53) node[midway, text=black!65] {waits};
+        \draw[leader] (2.6,1.97) rectangle (4.9,2.53) node[midway] {charges};
+        \draw[good] (2.6,-.28) rectangle (4.9,.28) node[midway] {charges};
+        \draw[bad] (8.1,-.28) rectangle (10.4,.28) node[midway] {charges};
+        \draw[slow] (.8,1.97) -- (8.1,.32);
+        \draw[fast] (.8,1.97) -- (2.6,.32);
+        \fill[blue!60!black] (.8,1.97) circle (2.2pt);
+        \node[anchor=south] at (.8,2.53) {\dquotes{charge!}};
+        \node[anchor=south, text=blue!60!black] at (3.75,2.53) {\emph{how long should I wait?}};
+        \node[result, text=Green3!55!black] at (3.75,-.34) {\faIcon{walking}\ 5 minutes: \textbf{victory}};
+        \node[result, text=Red2] at (9.25,-.34) {\faIcon{walking}\ 3 hours: \textbf{defeat}};
+        % ------------- second strategy: "charge at 10:00" -------------
+        \begin{scope}[yshift=-4.4cm]
+            \node[title] at (11.3,2.65) {Strategy 2};
+            \node[division] at (0,2.25) {\faIcon{flag}\ $\boldsymbol{D_1}$};
+            \node[division] at (0,0) {\faIcon{flag}\ $\boldsymbol{D_2}$};
+            \fill[lane] (.2,1.97) rectangle (11.3,2.53);
+            \fill[lane] (.2,-.28) rectangle (11.3,.28);
+            \draw[window] (3.6,1.97) rectangle (5.9,-.28); % when D1 charges
+            \draw[wait] (.8,1.97) rectangle (3.6,2.53) node[midway, text=black!65] {waits};
+            \draw[leader] (3.6,1.97) rectangle (5.9,2.53) node[midway] {charges};
+            \draw[wait] (2.6,-.28) rectangle (6.1,.28) node[midway, text=black!65] {waits};
+            \draw[bad] (6.1,-.28) rectangle (8.4,.28) node[midway] {charges};
+            \draw[slow] (.8,1.97) -- (10.1,.32);
+            \draw[fast] (.8,1.97) -- (2.6,.32);
+            \fill[blue!60!black] (.8,1.97) circle (2.2pt);
+            \node[text=Red2] at (10.1,0) {\faIcon{times}};
+            \node[anchor=south] at (1.05,2.53) {\dquotes{charge at 10:00}};
+            \node[anchor=south, text=blue!60!black] at (4.75,2.53) {\faIcon{clock}\ my clock: 10:00};
+            \node[result, text=black!65] at (3.6,-.34) {\faIcon{clock}\ my clock: 9:20};
+            \node[result, text=Red2] at (7.05,-.34) {\faIcon{clock}\ my clock: 10:00\\\textbf{clocks differ: defeat}};
+            \node[result, text=Red2] at (10.25,-.34) {\faIcon{walking}\ after 10:00\\\textbf{too late: defeat}};
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Both strategies fail in asynchronous Pepperland.}}
+    \label{fig:modeling-pepperland-asynchronous-charge}
+\end{figure}
+
+\newpage
+
+\noindent
+\textcolor{Green3}{\faIcon{question-circle} \textbf{What changes in synchronous Pepperland?}} Now we know that a messenger takes between $d_{\min}$ and $d_{\max}$ minutes. The generals can use this rule:
+\begin{enumerate}
+    \item At time $t_0$, the leader $D_1$ sends the message \dquotes{charge!}.
+    \item The leader waits for $d_{\min}$ minutes, then charges.
+    \item $D_2$ charges immediately when it receives the message.
+\end{enumerate}
+If the messenger takes $d$ minutes, the two divisions charge at:
+\begin{equation*}
+    t_1 = t_0+d_{\min} \qquad\qquad t_2 = t_0+d, \quad\text{with } d_{\min}\leq d\leq d_{\max}
+\end{equation*}
+Subtracting the two equations, $t_0$ disappears and we obtain:
+\begin{equation}
+    0\leq t_2-t_1\leq d_{\max}-d_{\min}
+\end{equation}
+The second division may charge later than the first one, but \hl{never more than $d_{\max}-d_{\min}$ minutes later.} If we know that the charge lasts longer than this, the two charges \textbf{overlap} and the \textbf{victory is guaranteed}.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-pepperland-synchronous-timeline}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2.2mm]},
+            lane/.style={fill=black!5, rounded corners=3pt},
+            wait/.style={fill=black!14, draw=black!35, rounded corners=2pt},
+            leader/.style={fill=blue!16, draw=blue!60!black, thick, rounded corners=2pt},
+            good/.style={fill=Green3!25, draw=Green3!65!black, thick, rounded corners=2pt},
+            division/.style={anchor=east, text=blue!60!black},
+            instant/.style={black!50, dashed},
+            tick/.style={anchor=north, inner sep=2pt, fill=white},
+            limit/.style={->, thick, densely dashed, orange!85!black},
+            span/.style={<->, thick, orange!85!black},
+            measure/.style={midway, fill=white, inner sep=2pt}
+        ]
+        \node[division] at (0,2.8) {\faIcon{flag}\ $\boldsymbol{D_1}$};
+        \node[division] at (0,0) {\faIcon{flag}\ $\boldsymbol{D_2}$};
+        \fill[lane] (.2,2.52) rectangle (11.3,3.08);
+        \fill[lane] (.2,-.28) rectangle (11.3,.28);
+        % the two divisions fight together
+        \fill[Green3!10] (5.3,2.52) rectangle (8,.28);
+        \draw[Green3!65!black, dashed] (5.3,2.52) -- (5.3,.28) (8,2.52) -- (8,.28);
+        \node[align=center, text=Green3!55!black] at (6.9,1.85) {\textbf{overlap}\\\faIcon{check}\ \textbf{victory}};
+        % interval in which the messenger may arrive
+        \fill[orange!30] (3.4,-.28) rectangle (7.2,.28);
+        % what each division does
+        \draw[wait] (.8,2.52) rectangle (3.4,3.08) node[midway, text=black!65] {waits $d_{\min}$};
+        \draw[leader] (3.4,2.52) rectangle (8,3.08) node[midway] {charges};
+        \draw[good] (5.3,-.28) rectangle (9.9,.28) node[midway] {charges};
+        % messenger: every delay between the fastest and the slowest one is possible
+        \fill[orange!50, opacity=.3] (.8,2.52) -- (3.4,.28) -- (7.2,.28) -- cycle;
+        \draw[limit] (.8,2.52) -- (3.4,.32);
+        \draw[limit] (.8,2.52) -- (7.2,.32);
+        \draw[->, very thick, violet!80!black] (.8,2.52) -- (5.3,.33) node[pos=.62, solid, thin, fill=white, draw=violet!80!black, rounded corners=2pt, inner sep=2.5pt, font=\footnotesize] {\faIcon{walking}\ $d$};
+        \draw[<->, very thick, orange!85!black] (3.45,1.95) -- (5.25,1.95) node[midway, above, inner sep=2pt] {$t_2-t_1$};
+        % instants
+        \draw[instant] (.8,2.52) -- (.8,-1.75) (3.4,2.52) -- (3.4,-1.2) (7.2,-.28) -- (7.2,-1.75);
+        \fill[blue!60!black] (.8,2.52) circle (2.2pt);
+        \node[anchor=south] at (1.05,3.08) {$t_0$: \dquotes{charge!}};
+        \node[anchor=south] at (3.4,3.08) {$t_1=t_0+d_{\min}$};
+        \node[tick] at (.8,-.36) {$t_0$};
+        \node[tick] at (3.4,-.36) {$t_0+d_{\min}$};
+        \node[tick] at (5.3,-.36) {$t_2=t_0+d$};
+        \node[tick] at (7.2,-.36) {$t_0+d_{\max}$};
+        \draw[->, thick, black!50] (8.6,-.5) -- (11.3,-.5) node[midway, below, inner sep=2pt, font=\footnotesize] {time};
+        % durations
+        \draw[span] (.8,-1.1) -- (3.4,-1.1) node[measure] {$d_{\min}$};
+        \draw[span] (3.4,-1.1) -- (7.2,-1.1) node[measure] {$d_{\max}-d_{\min}$};
+        \draw[span] (.8,-1.6) -- (7.2,-1.6) node[measure] {$d_{\max}$};
+        \node[anchor=west, text=orange!75!black] at (7.35,-1.1) {the largest delay of $D_2$};
+        \node[anchor=west, text=orange!75!black] at (7.35,-1.6) {the slowest messenger};
+    \end{tikzpicture}
+    \caption{\textbf{Charging together in synchronous Pepperland.} The leader waits for the minimum delay, so $D_2$ can never charge before $D_1$. The known maximum delay limits how late $D_2$ can be.}
+    \label{fig:modeling-pepperland-synchronous-timeline}
+\end{figure}
+
+\vspace{-\intextsep}
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{@{} l l @{}}
+        \toprule
+        \textbf{Quantity} & \textbf{Meaning} \\
+        \midrule
+        $d_{\min}$ & Delay of the \textbf{fastest} messenger: $D_1$ waits this long before charging \\[.15em]
+        $d_{\max}$ & Delay of the \textbf{slowest} messenger, measured from $t_0$ \\[.15em]
+        $d_{\max}-d_{\min}$ & Largest delay of $D_2$ after $D_1$: the charge must last longer than this \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{examplebox}[: Numerical Example]
+    A messenger takes between $5$ and $12$ minutes. In the worst case, $D_2$ charges $12-5=7$ minutes after $D_1$. If the charge lasts $10$ minutes, the two divisions fight together for at least $10-7=3$ minutes, so they win. We do not need to know how long the messenger \emph{actually} took.
+\end{examplebox}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-pepperland-synchronous-cases}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2.2mm]},
+            % one minute = .45cm, the message is sent at x = .8
+            lane/.style={fill=black!5, rounded corners=3pt},
+            wait/.style={fill=black!14, draw=black!35, rounded corners=2pt},
+            leader/.style={fill=blue!16, draw=blue!60!black, thick, rounded corners=2pt},
+            good/.style={fill=Green3!25, draw=Green3!65!black, thick, rounded corners=2pt},
+            overlap/.style={fill=Green3!10, draw=Green3!65!black, dashed},
+            division/.style={anchor=east, text=blue!60!black},
+            title/.style={anchor=south east, fill=#1, text=white, rounded corners=2pt, inner sep=3pt, font=\footnotesize\bfseries},
+            chip/.style={solid, thin, fill=white, draw=violet!80!black, text=violet!80!black, rounded corners=2pt, inner sep=2.5pt, font=\footnotesize},
+            messenger/.style={->, very thick, violet!80!black},
+            instant/.style={black!50, dashed},
+            tick/.style={anchor=north, inner sep=2pt, font=\footnotesize}
+        ]
+        % ---------------- best case: fastest messenger ----------------
+        \node[title=Green3!55!black] at (11.3,2.5) {Best case: $\boldsymbol{d=d_{\min}}$};
+        \node[division] at (0,2.1) {\faIcon{flag}\ $\boldsymbol{D_1}$};
+        \node[division] at (0,0) {\faIcon{flag}\ $\boldsymbol{D_2}$};
+        \fill[lane] (.2,1.82) rectangle (11.3,2.38);
+        \fill[lane] (.2,-.28) rectangle (11.3,.28);
+        \draw[overlap] (3.05,1.82) rectangle (7.55,.28);
+        \node[align=center, text=Green3!55!black] at (5.3,1.05) {\textbf{overlap: 10 minutes}\\\faIcon{check}\ \textbf{victory}};
+        \draw[wait] (.8,1.82) rectangle (3.05,2.38) node[midway, text=black!65] {waits 5};
+        \draw[leader] (3.05,1.82) rectangle (7.55,2.38) node[midway] {charges for 10 minutes};
+        \draw[good] (3.05,-.28) rectangle (7.55,.28) node[midway] {charges for 10 minutes};
+        \draw[messenger] (.8,1.82) -- (3.05,.32) node[chip, midway] {\faIcon{walking}\ 5 min};
+        \fill[blue!60!black] (.8,1.82) circle (2.2pt);
+        \node[anchor=south] at (.8,2.38) {\dquotes{charge!}};
+        \node[anchor=south, text=orange!75!black] at (5.3,2.38) {they start together};
+        \foreach \x/\m in {.8/0, 3.05/5, 7.55/15} {
+            \draw[instant] (\x,-.28) -- (\x,-.42);
+            \node[tick] at (\x,-.4) {\m};
+        }
+        \draw[->, thick, black!50] (8.6,-.5) -- (11.3,-.5) node[midway, below, inner sep=2pt, font=\footnotesize] {time (minutes)};
+        % ---------------- worst case: slowest messenger ----------------
+        \begin{scope}[yshift=-4cm]
+            \node[title=orange!75!black] at (11.3,2.5) {Worst case: $\boldsymbol{d=d_{\max}}$};
+            \node[division] at (0,2.1) {\faIcon{flag}\ $\boldsymbol{D_1}$};
+            \node[division] at (0,0) {\faIcon{flag}\ $\boldsymbol{D_2}$};
+            \fill[lane] (.2,1.82) rectangle (11.3,2.38);
+            \fill[lane] (.2,-.28) rectangle (11.3,.28);
+            \draw[overlap] (6.2,1.82) rectangle (7.55,.28);
+            \node[anchor=west, align=left, text=Green3!55!black] at (7.65,1.05) {\textbf{overlap: 3 minutes}\\\faIcon{check}\ \textbf{still a victory}};
+            \draw[instant] (3.05,1.82) -- (3.05,-.42);
+            \draw[wait] (.8,1.82) rectangle (3.05,2.38) node[midway, text=black!65] {waits 5};
+            \draw[leader] (3.05,1.82) rectangle (7.55,2.38) node[midway] {charges for 10 minutes};
+            \draw[good] (6.2,-.28) rectangle (10.7,.28) node[midway] {charges for 10 minutes};
+            \draw[messenger] (.8,1.82) -- (6.2,.32) node[chip, pos=.24] {\faIcon{walking}\ 12 min};
+            \draw[<->, very thick, orange!85!black] (3.1,1.55) -- (6.15,1.55) node[pos=.62, below, inner sep=2pt] {7 minutes late};
+            \fill[blue!60!black] (.8,1.82) circle (2.2pt);
+            \node[anchor=south] at (.8,2.38) {\dquotes{charge!}};
+            \foreach \x/\m in {.8/0, 3.05/5, 6.2/12, 7.55/15, 10.7/22} {
+                \draw[instant] (\x,-.28) -- (\x,-.42);
+                \node[tick] at (\x,-.4) {\m};
+            }
+        \end{scope}
+    \end{tikzpicture}
+    \caption{\textbf{Best and worst case of the numerical example.} The fastest messenger makes the two divisions charge together. Even with the slowest one, the two charges overlap for $3$ minutes.}
+    \label{fig:modeling-pepperland-synchronous-cases}
+\end{figure}
+
+\noindent
+Notice that \hl{even the synchronous model does \textbf{not} give perfect simultaneity.} The remaining uncertainty is $d_{\max}-d_{\min}$, i.e., how much the delay can \emph{vary}, not how long it is. \hl{A \textbf{slow but regular} messenger is \textbf{better} than a \textbf{fast but unpredictable} one!}
+
+\highspace
+\begin{takeawaysbox}
+    \begin{enumerate}
+        \item \textbf{A distributed algorithm defines the steps of each process, messages included.} Its result may depend on the order in which the messages arrive.
+
+        \item \textbf{Three factors influence the execution}: process speed, communication delay and clock drift. The interaction model defines what we assume about them.
+
+        \item \textbf{Synchronous means known bounds, asynchronous means no bounds.} Synchronous does not mean simultaneous, and unbounded does not mean infinite.
+
+        \item \textbf{A solution for asynchronous systems also works in synchronous ones.} The opposite is false.
+
+        \item \textbf{Pepperland separates two problems.} Agreeing on \emph{who} leads is possible even without bounds. Charging \emph{together} requires known bounds, and the error is at most $d_{\max}-d_{\min}$.
+    \end{enumerate}
+\end{takeawaysbox}

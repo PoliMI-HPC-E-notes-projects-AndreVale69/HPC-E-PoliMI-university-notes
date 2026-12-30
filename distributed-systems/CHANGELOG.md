@@ -67,6 +67,13 @@
     - distinguish strong and weak mobility and explain the challenges of transferring execution state
     - discuss flexibility, data transfer costs, and security risks for hosts and mobile code
     - add a comparison table and a takeaways box
+  - add `Interaction Model`
+    - define distributed algorithms, and show how the order of the messages can change their result
+    - explain process execution speed, communication delay, and clock drift, and distinguish clock drift, drift rate, and skew
+    - compare synchronous with asynchronous systems, and introduce partial synchrony
+    - explain why a solution for asynchronous systems also works in synchronous ones, but not the opposite
+    - add the Pepperland example, separating the agreement on who leads from charging together, with a numerical example of the best and worst case
+    - add figures, comparison tables, and a takeaways box
   - disable `hypcap` for the WSDL, SOAP, and UDDI figure to resolve a caption warning
 - reformat the LaTeX sources and rebuild the notes PDF
 

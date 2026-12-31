@@ -43,18 +43,19 @@ check Original "first build"
 # Worst case: an aux file left by an earlier build of the same figure.
 cp example.aux tikz-cache/figure.aux
 section Second > sections/one.tex
-build fast || fail "fast rebuild"
-check Second "fast rebuild"
+build full || fail "rebuild"
+check Second "rebuild"
 section Third > sections/one.tex
-build full || fail "full rebuild"
-check Third "full rebuild"
+build full || fail "second rebuild"
+check Third "second rebuild"
 section Fourth > sections/one.tex
-build parallel || fail "parallel rebuild"
-check Fourth "parallel rebuild"
+rm -r tikz-cache
+build full || fail "staged rebuild"
+check Fourth "staged rebuild"
 section '\undefinedmacro' > sections/one.tex
-if build fast; then fail "a broken figure was accepted"; fi
+if build full; then fail "a broken figure was accepted"; fi
 [[ ! -e tikz-cache/figure.pdf && ! -e tikz-cache/figure.md5 ]] || fail "a broken figure was kept in the cache"
 echo "PASS: broken figure reported"
 section Fixed > sections/one.tex
-build fast || fail "recovery"
+build full || fail "recovery"
 check Fixed "recovery after an error"

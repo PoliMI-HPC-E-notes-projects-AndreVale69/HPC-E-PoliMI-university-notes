@@ -22,8 +22,30 @@ find . -name '.?*' -prune -o -type d -print0 | (cd "$out" && xargs -0 mkdir -p -
 # An aux file left by an earlier build of this figure \@inputs those same
 # half-written section files, which is a fatal error. A figure does not need it.
 rm -f -- "$figure.aux"
-"$real" -output-directory="$out" "$@"
-status=$?
+# Most of that work is not needed for one figure: skip the sections that cannot
+# affect it. When this is not clearly safe, or fails, typeset the whole document.
+status=1
+code=${*: -1}
+if [[ "${LATEX_FIGURE_SCOPE:-on}" != off && "$code" =~ ^\\def\\tikzexternalrealjob\{([A-Za-z0-9_-]+)\}\\input\{([A-Za-z0-9_-]+)\}$ &&
+    "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]] &&
+    only=$("$LATEX_TOOLS" scope "${BASH_REMATCH[1]}" "${figure#tikz-cache/}" "$out/$figure.aux" \
+        ${LATEX_FIGURE_FMT:+"$out/latex-figure-worker.tex"}); then
+    if [[ -n "${LATEX_FIGURE_FMT:-}" ]]; then
+        "$real" -output-directory="$out" -fmt="$LATEX_FIGURE_FMT" "${@:1:$#-1}" "$out/latex-figure-worker.tex"
+    else
+        "$real" -output-directory="$out" "${@:1:$#-1}" "$only$code"
+    fi
+    status=$?
+    if (( status )) || [[ ! -s "$out/$figure.pdf" ]]; then
+        echo "TikZ: retrying figure $figure with the whole document" >&2
+        status=1
+    fi
+fi
+if (( status )); then
+    find "$out" -type f -delete
+    "$real" -output-directory="$out" "$@"
+    status=$?
+fi
 if [[ -f "$out/$figure.log" ]]; then cp -- "$out/$figure.log" "$figure.log"; fi
 if (( status == 0 )) && [[ -s "$out/$figure.pdf" ]]; then
     if [[ -f "$out/$figure.dpth" ]]; then cp -- "$out/$figure.dpth" "$figure.dpth"; fi

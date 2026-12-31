@@ -45,86 +45,60 @@ Contributors who submit accepted fixes, clarifications, or enhancements will be 
 
 ### 1. Install the prerequisites
 
-We recommend GNU/Linux, or Windows Subsystem for Linux (WSL) with a Linux
-distribution such as Ubuntu. The shared build scripts are validated on Linux;
-native Windows and macOS are not currently validated.
+Use GNU/Linux, or Windows with WSL and a Linux distribution such as Ubuntu.
+Native Windows and macOS are not tested. You need:
 
-Install the following tools:
+- **TeX Live** with pdfLaTeX, latexmk and mylatexformat. The complete installation is recommended; the notes are built with TeX Live 2026.
+- **Rust 1.82 or newer**, from [rustup.rs](https://rustup.rs). The build compiles its own small helper program the first time, which takes about a minute and needs an Internet connection.
+- **Git, Bash, GNU Make, rsync**, coreutils and util-linux (for `flock`).
+- **Visual Studio Code**, the recommended editor.
+- Poppler (`pdftoppm`, `pdftotext`), only to run the tests and comparisons.
 
-- Git, Bash, Python 3.11 or newer, GNU coreutils, util-linux (for `flock`), rsync and GNU Make.
-- TeX Live, including pdfLaTeX, latexmk, mylatexformat and the packages and fonts used by the notes. A complete TeX Live installation is recommended; the build tooling is tested with TeX Live 2026.
-- Visual Studio Code (recommended editor).
-- Poppler utilities for PDF inspection and regression tests (optional), and xdg-open with a PDF viewer for external section previews (optional).
-
-For Ubuntu or Debian, install these packages using your system package manager
-with administrator privileges:
+On Ubuntu or Debian:
 
 ```bash
-apt update
-apt install git bash python3 coreutils util-linux rsync make \
-    texlive-full latexmk poppler-utils
+sudo apt update
+sudo apt install git make rsync coreutils util-linux poppler-utils texlive-full latexmk
 ```
 
-Distribution-provided TeX Live versions vary. If you need a newer release,
-follow the [official TeX Live installation instructions](https://tug.org/texlive/)
-and make sure its executable directory appears on your PATH before any older
-TeX installation. You can also set `LATEX_TEXLIVE_BIN` to that directory.
+If the TeX Live of your distribution is too old, follow the
+[official instructions](https://tug.org/texlive/) and put its programs first in
+your PATH, or set `LATEX_TEXLIVE_BIN` to their directory. Some courses need
+other tools, such as Inkscape for SVG images.
 
-Check your environment before building:
+### 2. Compile with Visual Studio Code
 
-```bash
-python3 --version
-pdflatex --version
-latexmk --version
-kpsewhich mylatexformat.ltx
-```
+1. **Open the root of the repository** (`File > Open Folder`), not the folder of a course. The build settings are in `.vscode/` and need no changes.
+2. **Install the extension** [LaTeX Workshop](https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop) (`James-Yu.latex-workshop`). VS Code suggests it when you open the repository; otherwise search for `@recommended` in the Extensions view. With WSL, open the repository in a WSL window and install the extension there.
+3. **Open a `.tex` file** of a course, either the main one (`<course>/notes/<course>.tex`) or a section.
+4. **Save it** (`Ctrl+S`): the document is compiled. The first build of a course is slow because it prepares the caches and draws every figure; the next ones reuse them.
+5. **Open the PDF** with `Ctrl+Alt+V` (*LaTeX Workshop: View LaTeX PDF*).
 
-Python must be at least version 3.11, and the last command should return the
-path to the installed loader. Some courses may require additional external
-tools, such as Inkscape for SVG conversion; install them if the relevant
-document requires them. Use a consistent TeX installation for all build passes.
+These are the available commands:
 
-### 2. Configure Visual Studio Code
+| What you want | How | What it does |
+| --- | --- | --- |
+| Build the document | Save the file, or `Ctrl+Alt+B` | **LaTeX: build**. Complete: references, index and bibliography included. It runs only the passes that are needed. |
+| See only the section you are writing | `Ctrl+Shift+P`, *Tasks: Run Task* | **LaTeX: preview this section**. The fastest one. It opens a separate PDF and needs a complete build first. |
 
-Install [Visual Studio Code](https://code.visualstudio.com/) and the
-[LaTeX Workshop](https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop)
-extension (`James-Yu.latex-workshop`). The extension is already recommended
-in the repository's shared configuration.
+There is nothing to choose for the figures: changed TikZ figures are redrawn by
+every build, in parallel when there are many.
 
-If using WSL, install the [WSL extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-wsl),
-open the repository in a WSL workspace and install LaTeX Workshop in that
-workspace. The Linux TeX installation and scripts must be accessible there.
+If a build fails, open the *Problems* panel or run *LaTeX Workshop: View LaTeX
+compiler log*. Run **LaTeX: build** before you submit your changes.
 
-Open the root of your cloned repository in VS Code, not an individual course
-folder. The versioned `.vscode/` configuration supplies the build recipes and
-enables automatic compilation on save. No personal workspace paths are needed.
+> The build runs with shell escape, which TikZ needs: compile only sources you trust.
 
-Open a course's main LaTeX file, normally
-`<course>/notes/<course>.tex`, or a section recognized by LaTeX Workshop,
-and save it. The default **LaTeX: full (cached)** recipe performs complete
-reference, bibliography and index convergence, or reuses a verified unchanged
-result. Use **LaTeX Workshop: View LaTeX PDF** from the Command Palette to
-open the generated PDF.
-
-To select another recipe, use **LaTeX Workshop: Build with recipe**. The fast
-edit pass and parallel TikZ recipe are optional; automatic preamble detection
-is still experimental. Use the full recipe before submitting changes.
-
-### 3. Build from the terminal (optional)
-
-You can also compile without VS Code. From the repository root, for example:
+### 3. Compile from the terminal (optional)
 
 ```bash
 scripts/latex-build.sh full distributed-systems/notes/distributed-systems.tex
+scripts/latex-tools.sh preview --open distributed-systems/notes/sections/modeling/failure-model.tex
 ```
 
-Only build trusted sources: the shared scripts enable shell escape for TikZ.
-Do not commit generated formats, auxiliary files, caches or compiled course
-PDFs unless explicitly requested.
-
-For advanced build options, cache internals, dependency tracking, experimental
-optimizations, benchmark results and regression tests, see the
-[build tooling documentation](scripts/README.md).
+Do not commit caches, auxiliary files or compiled PDFs unless you are asked to.
+The [build documentation](scripts/README.md) explains how the build works, its
+options and its tests.
 
 ---
 

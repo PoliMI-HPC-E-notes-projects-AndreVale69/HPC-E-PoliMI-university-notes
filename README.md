@@ -58,14 +58,15 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
     </tr>
     <tr>
         <td align="center">❌</td>
-        <td>2025/2026</td>
+        <td>2025/2026<br>2026/2027</td>
         <td>Artificial Neural Networks and Deep Learning</td>
         <td><a href="https://onlineservices.polimi.it/manifesti/manifesti/controller/ricerche/RicercaPerDocentiPublic.do?EVN_PRODOTTI=evento&n_docente=Matteucci%20Matteo&k_doc=104160&lang=EN&aa=2025&tab_ricerca=1" target="_blank">Matteucci Matteo</a></td>
         <td><ul>
             <li><a href="artificial-neural-networks-and-deep-learning">Course Details</a></li>
-            <li><a href="artificial-neural-networks-and-deep-learning/notes/artificial-neural-networks-and-deep-learning.pdf">PDF v0.5.0</a></li>
-            <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-1">Challenge 1</a></li>
-            <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2">Challenge 2</a></li>
+            <li><a href="artificial-neural-networks-and-deep-learning/notes/artificial-neural-networks-and-deep-learning.pdf">PDF v0.7.1</a></li>
+            <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-1-2025">Challenge 1 (2025)</a></li>
+            <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2-2025">Challenge 2 (2025)</a></li>
+            <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2026">Challenge (2026)</a></li>
         </ul></td>
     </tr>
     <tr>
@@ -85,7 +86,19 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
         <td><a href="https://aunicalogin.polimi.it/aunicalogin/getservizio.xml?id_servizio=167&evn_didattica=evento&k_doc=120425" target="_blank">Palermo Gianluca</a></td>
         <td><ul>
             <li><a href="computing-infrastructures">Course Details</a></li>
-            <li><a href="computing-infrastructures/notes/computing-infrastructures.pdf">PDF v2.0.0</a></li>
+            <li><a href="computing-infrastructures/notes/computing-infrastructures.pdf">PDF v2.0.1</a></li>
+        </ul></td>
+    </tr>
+    <tr>
+        <td align="center">❌</td>
+        <td>2026/2027</td>
+        <td>Distributed Systems</td>
+        <td><a href="https://onlineservices.polimi.it/manifesti/manifesti/controller/ricerche/RicercaPerDocentiPublic.do?EVN_ELENCO_DIDATTICA=evento&lang=IT&k_doc=51387&aa=2026&n_docente=Cugola%20Gianpaolo%20Saverio&tab_ricerca=2&jaf_currentWFID=main" target="_blank">Cugola Gianpaolo Saverio</a>
+        <br><a href="https://onlineservices.polimi.it/manifesti/manifesti/controller/ricerche/RicercaPerDocentiPublic.do?evn_didattica=evento&k_doc=179218&aa=2026&lang=IT&jaf_currentWFID=main" target="_blank">Margara Alessandro</a>
+        </td>
+        <td><ul>
+            <li><a href="distributed-systems">Course Details</a></li>
+            <li><a href="distributed-systems/notes/distributed-systems.pdf">PDF v0.2.0</a></li>
         </ul></td>
     </tr>
     <tr>
@@ -150,7 +163,7 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
         <td><a href="https://www4.ceda.polimi.it/manifesti/manifesti/controller/ricerche/RicercaPerDocentiPublic.do?evn_didattica=evento&k_doc=50107&__pj0=0&__pj1=17a2888e991ec95240e9455a5fe4df75" target="_blank">Cremonesi Paolo</a></td>
         <td><ul>
             <li><a href="quantum-computing">Course Details</a></li>
-            <li><a href="quantum-computing/notes/quantum-computing.pdf">PDF v0.9.0</a></li>
+            <li><a href="quantum-computing/notes/quantum-computing.pdf">PDF v0.10.1</a></li>
         </ul></td>
     </tr>
     <tr>

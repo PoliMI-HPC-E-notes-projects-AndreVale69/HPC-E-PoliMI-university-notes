@@ -34,13 +34,12 @@ Let's see step by step how this works:
 # feed the test image to the FEN
 image_features = fen.predict(test_image)
 \end{lstlisting}
-    Given a query image $I_q$:
-    \begin{equation*}
-        \mathbf{z}_q = \text{FEN}(I_q)
-    \end{equation*}
-    The original CNN classifier is not needed here. We only use the \textbf{Feature Extraction Network (FEN)}.
-    
-    
+        Given a query image $I_q$:
+        \begin{equation*}
+            \mathbf{z}_q = \text{FEN}(I_q)
+        \end{equation*}
+        The original CNN classifier is not needed here. We only use the \textbf{Feature Extraction Network (FEN)}.
+
     \item \textbf{Extract the training representations}:
     \begin{lstlisting}[language=Python]
 # feed the entire training set to the FEN
@@ -50,20 +49,19 @@ features = fen.predict(
     verbose=0
 )
 \end{lstlisting}
-    For each training image $I_i$:
-    \begin{equation*}
-        \mathbf{z}_i = \text{FEN}(I_i)
-    \end{equation*}
-    So training set becomes a labelled feature database:
-    \begin{equation*}
-        \mathcal{D} = \left\{
-            \left(
-                \mathbf{z}_i , y_i
-            \right)
-        \right\}_{i=1}^{N}
-    \end{equation*}
-    In the code snippet above, we use a batch size of 512 to speed up the feature extraction process. The batch indicates how many images are processed in parallel by the FEN.
-
+        For each training image $I_i$:
+        \begin{equation*}
+            \mathbf{z}_i = \text{FEN}(I_i)
+        \end{equation*}
+        So training set becomes a labelled feature database:
+        \begin{equation*}
+            \mathcal{D} = \left\{
+                \left(
+                    \mathbf{z}_i , y_i
+                \right)
+            \right\}_{i=1}^{N}
+        \end{equation*}
+        In the code snippet above, we use a batch size of 512 to speed up the feature extraction process. The batch indicates how many images are processed in parallel by the FEN.
 
     \item \textbf{Compute the distance to every training feature}:
     \begin{lstlisting}[language=Python]
@@ -73,20 +71,19 @@ distances = np.mean(
     axis=-1
 )
 \end{lstlisting}
-    We compute the distance between the query feature vector and every training feature vector. In this case, we use a \textbf{L1-like distance}:
-    \begin{equation*}
-        d(\mathbf{z}_i, \mathbf{z}_q) = \frac{1}{D} \sum_{j=1}^{D} \left| z_{i,j} - z_{q,j} \right|
-    \end{equation*}
-    Where $D$ is the dimension of the latent space. The result is a vector of distances:
-    \begin{equation*}
-        \mathbf{d} = [d(\mathbf{z}_q, \mathbf{z}_1), d(\mathbf{z}_q, \mathbf{z}_2), ..., d(\mathbf{z}_q, \mathbf{z}_N)]
-    \end{equation*}
-    Then all distances are sorted from smallest to largest:
+        We compute the distance between the query feature vector and every training feature vector. In this case, we use a \textbf{L1-like distance}:
+        \begin{equation*}
+            d(\mathbf{z}_i, \mathbf{z}_q) = \frac{1}{D} \sum_{j=1}^{D} \left| z_{i,j} - z_{q,j} \right|
+        \end{equation*}
+        Where $D$ is the dimension of the latent space. The result is a vector of distances:
+        \begin{equation*}
+            \mathbf{d} = [d(\mathbf{z}_q, \mathbf{z}_1), d(\mathbf{z}_q, \mathbf{z}_2), ..., d(\mathbf{z}_q, \mathbf{z}_N)]
+        \end{equation*}
+        Then all distances are sorted from smallest to largest:
     \begin{lstlisting}[language=Python]
 # sort by increasing distance
 sortedDistances = distances.argsort()
 \end{lstlisting}
-
 
     \item \textbf{Reorder the training images and labels}:
     \begin{lstlisting}[language=Python]
@@ -94,27 +91,26 @@ sortedDistances = distances.argsort()
 ordered_images = X_train_val[sortedDistances]
 ordered_labels = y_train_val[sortedDistances]
 \end{lstlisting}
-    The training images and labels are reordered according to the sorted distances. The closest training image is now the first element of the ordered list:
-    \begin{equation*}
-        I_{closest} = \texttt{ordered\_images}[0]
-    \end{equation*}
-    \begin{equation*}
-        y_{closest} = \texttt{ordered\_labels}[0]
-    \end{equation*}
-
+        The training images and labels are reordered according to the sorted distances. The closest training image is now the first element of the ordered list:
+        \begin{equation*}
+            I_{closest} = \texttt{ordered\_images}[0]
+        \end{equation*}
+        \begin{equation*}
+            y_{closest} = \texttt{ordered\_labels}[0]
+        \end{equation*}
 
     \item \textbf{Copy the label of the closest sample}. Once the nearest representation has been found $\mathbf{z}_{i^*}$, where:
-    \begin{equation*}
-        i^* = \argmin_{i} d\left(\mathbf{z}_q, \mathbf{z}_i\right)
-    \end{equation*}
-    The predicted label is simply the label of the closest training image:
-    \begin{equation*}
-        \hat{y}_q = y_{i^*}
-    \end{equation*}
-    So the classifier is simply a \textbf{1-NN classifier in the latent space}:
-    \begin{equation*}
-        \hat{y}_q = y_{\argmin_{i} d\left(\mathbf{z}_q, \mathbf{z}_i\right)}
-    \end{equation*}
+        \begin{equation*}
+            i^* = \argmin_{i} d\left(\mathbf{z}_q, \mathbf{z}_i\right)
+        \end{equation*}
+        The predicted label is simply the label of the closest training image:
+        \begin{equation*}
+            \hat{y}_q = y_{i^*}
+        \end{equation*}
+        So the classifier is simply a \textbf{1-NN classifier in the latent space}:
+        \begin{equation*}
+            \hat{y}_q = y_{\argmin_{i} d\left(\mathbf{z}_q, \mathbf{z}_i\right)}
+        \end{equation*}
 \end{enumerate}
 In contrast to the image-retrieval pipeline, we do not need to display the retrieved images. We only need to return the label of the closest training image:
 \begin{equation*}

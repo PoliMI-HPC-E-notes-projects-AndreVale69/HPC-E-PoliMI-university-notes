@@ -29,18 +29,18 @@ Each loop iteration consists of five instructions. We assume branch prediction c
 These \textbf{hazards limit how aggressively we can overlap loop iterations}. Let's break down the hazard types across consecutive iterations:
 \begin{itemize}
     \item \textbf{Within a single iteration}:
-    \begin{itemize}
-        \item \texttt{MULTD} depends on the result of \texttt{LD} (needs \texttt{F0}).
-        \item \texttt{SD} depends on the result of \texttt{MULTD} (needs \texttt{F4}).
-        \item \texttt{BNEZ} depends on \texttt{SUBI} to determine the loop condition.
-    \end{itemize}
-    
+        \begin{itemize}
+            \item \texttt{MULTD} depends on the result of \texttt{LD} (needs \texttt{F0}).
+            \item \texttt{SD} depends on the result of \texttt{MULTD} (needs \texttt{F4}).
+            \item \texttt{BNEZ} depends on \texttt{SUBI} to determine the loop condition.
+        \end{itemize}
+
     \item \textbf{Across iterations}:
-    \begin{itemize}
-        \item \texttt{LD} of next iteration \textbf{writes} \texttt{F0}, creating a \textbf{WAW hazard} with the previous \texttt{LD}.
-        \item \texttt{MULTD} of next iteration \textbf{writes} \texttt{F4}, also leading to \textbf{WAW hazard}.
-        \item \texttt{SUBI} and \texttt{BNEZ} reuse \texttt{R1}, creating \textbf{WAR hazards}.
-    \end{itemize}
+        \begin{itemize}
+            \item \texttt{LD} of next iteration \textbf{writes} \texttt{F0}, creating a \textbf{WAW hazard} with the previous \texttt{LD}.
+            \item \texttt{MULTD} of next iteration \textbf{writes} \texttt{F4}, also leading to \textbf{WAW hazard}.
+            \item \texttt{SUBI} and \texttt{BNEZ} reuse \texttt{R1}, creating \textbf{WAR hazards}.
+        \end{itemize}
 \end{itemize}
 \textbf{Without renaming}, these hazards \textbf{would serialize iterations}, nullifying any gain from speculative execution.
 
@@ -52,10 +52,10 @@ Tomasulo's algorithm automatically resolves these hazards by \textbf{renaming re
 \begin{itemize}
     \item It uses \textbf{reservation stations} that hold \textbf{tags} instead of register names.
     \item When an instruction needs a value, it can either:
-    \begin{itemize}
-        \item Use the value directly if it's ready;
-        \item Or wait for a tag associated with the producing reservation station.
-    \end{itemize}
+        \begin{itemize}
+            \item Use the value directly if it's ready;
+            \item Or wait for a tag associated with the producing reservation station.
+        \end{itemize}
     \item WAW and WAR hazards are naturally eliminated because \textbf{register\break names are no longer the synchronization point}, tags are!
 \end{itemize}
 Thus, \textbf{each iteration of the loop can proceed independently} as soon as its operands are available, even if they involve the same architectural register names.
@@ -109,20 +109,20 @@ Loop:  LD    F0, 0(R1)
 \end{lstlisting}
 \begin{itemize}
     \item Observations
-    \begin{itemize}
-        \item New registers are introduced: \texttt{F6}, \texttt{F8}, \texttt{F10}, \texttt{F12}, \texttt{F14}, \texttt{F16}.
-        \item \textbf{No two iterations reuse the same destination register}.
-        \item \textbf{WAW hazards} between iterations are eliminated.
-        \item \textbf{More operations are ready to issue independently}.
-        \item Original loop: 5 instructions per iteration. Unrolled loop: 14 instructions for 4 iterations, so 3.5 instructions per iteration on average. Thus, unrolling not only \textbf{exposes parallelism} but also \textbf{increases code density efficiency}.
-    \end{itemize}
+        \begin{itemize}
+            \item New registers are introduced: \texttt{F6}, \texttt{F8}, \texttt{F10}, \texttt{F12}, \texttt{F14}, \texttt{F16}.
+            \item \textbf{No two iterations reuse the same destination register}.
+            \item \textbf{WAW hazards} between iterations are eliminated.
+            \item \textbf{More operations are ready to issue independently}.
+            \item Original loop: 5 instructions per iteration. Unrolled loop: 14 instructions for 4 iterations, so 3.5 instructions per iteration on average. Thus, unrolling not only \textbf{exposes parallelism} but also \textbf{increases code density efficiency}.
+        \end{itemize}
     \item[\textcolor{Green3}{\faIcon{check-circle}}] \textcolor{Green3}{\textbf{Benefits}}
-    \begin{itemize}[label=\textcolor{Green3}{\faIcon{check}}]
-        \item \textbf{Higher ILP}: Each iteration's operations are now largely independent.
-        \item \textbf{Reduced Loop Overhead}: The branch and counter updates are performed once every 4 iterations, decreasing control dependencies.
-        \item \textbf{Efficient Use of Hardware}: Multiple functional units can work simultaneously, better exploiting available execution bandwidth.
-        \item \textbf{Preparation for Further Optimizations}: The code can now be \emph{rescheduled} to minimize stalls (we'll see this in future sections).
-    \end{itemize}
+        \begin{itemize}[label=\textcolor{Green3}{\faIcon{check}}]
+            \item \textbf{Higher ILP}: Each iteration's operations are now largely independent.
+            \item \textbf{Reduced Loop Overhead}: The branch and counter updates are performed once every 4 iterations, decreasing control dependencies.
+            \item \textbf{Efficient Use of Hardware}: Multiple functional units can work simultaneously, better exploiting available execution bandwidth.
+            \item \textbf{Preparation for Further Optimizations}: The code can now be \emph{rescheduled} to minimize stalls (we'll see this in future sections).
+        \end{itemize}
 \end{itemize}
 Finally, Tomasulo's algorithm \textbf{does not perform loop unrolling} by itself. Loop Unrolling is a \textbf{compiler optimization}. However, thanks to \textbf{dynamic register renaming and scheduling}, Tomasulo can \textbf{overlap multiple loop iterations even without unrolling}. \hl{This behavior mimics some of benefits of loop unrolling at runtime}, but it doesn't physically unroll the code or replicate instructions.
 

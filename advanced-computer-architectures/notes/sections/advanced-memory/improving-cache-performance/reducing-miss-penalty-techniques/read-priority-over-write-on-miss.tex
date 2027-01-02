@@ -31,36 +31,35 @@ The ``\emph{simultaneous}'' read miss and write miss doesn't mean they happen in
 \end{flushleft}
 \begin{itemize}
     \item Case 1: \important{Write-Through with Write Buffer}. Writes go immediately to memory but are buffered to avoid stalling.
-    \begin{enumerate}
-        \item CPU issues a \textbf{write} $\rightarrow$ cache updated (write-through, value is written to cache block and main memory) $\rightarrow$ \textbf{write buffer} stores the memory update so the CPU doesn't wait.
-        \item Later, CPU issues a \textbf{read miss}.
-        \item Before fetching from memory, the cache controller \textbf{checks the write buffer}:
-        \begin{itemize}
-            \item If the read address matches an address in the write buffer $\rightarrow$ \textbf{read directly from the buffer} so we don't get stale data.
-            \item If no match $\rightarrow$ bypass the write requests in the buffer and \textbf{immediately send the read miss to memory} (read priority).
-        \end{itemize}
-        \item Writes in the buffer are sent to memory later, in background, when the bus is free.
-    \end{enumerate}
-    \textcolor{Green3}{\faIcon{question-circle} \textbf{Why it works:}} ensures read misses aren't delayed by pending writes and still guarantees correctness if the needed data is in the write buffer.
-
+        \begin{enumerate}
+            \item CPU issues a \textbf{write} $\rightarrow$ cache updated (write-through, value is written to cache block and main memory) $\rightarrow$ \textbf{write buffer} stores the memory update so the CPU doesn't wait.
+            \item Later, CPU issues a \textbf{read miss}.
+            \item Before fetching from memory, the cache controller \textbf{checks the write buffer}:
+                \begin{itemize}
+                    \item If the read address matches an address in the write buffer $\rightarrow$ \textbf{read directly from the buffer} so we don't get stale data.
+                    \item If no match $\rightarrow$ bypass the write requests in the buffer and \textbf{immediately send the read miss to memory} (read priority).
+                \end{itemize}
+            \item Writes in the buffer are sent to memory later, in background, when the bus is free.
+        \end{enumerate}
+        \textcolor{Green3}{\faIcon{question-circle} \textbf{Why it works:}} ensures read misses aren't delayed by pending writes and still guarantees correctness if the needed data is in the write buffer.
 
     \item Case 2: \important{Write-Back with Dirty Block Replacement}. Writes are deferred until a dirty block is evicted.
-    \begin{enumerate}
-        \item Cache uses \textbf{write-back} policy $\rightarrow$ writes only update cache and mark block as dirty.
-        \item On a \textbf{read miss}, we need to bring a new block into the cache.
-        \item If the victim block is \textbf{clean} (Dirty Bit is 0) $\rightarrow$ just replace it.
-        \item If the victim block is \textbf{dirty} (Dirty Bit is 1):
-        \begin{itemize}
-            \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Without read priority}: we'd write the dirty block back to memory \emph{before} fetching the new block $\rightarrow$ long delay before CPU gets the new data.
-            \item[\textcolor{Green3}{\faIcon{check}}] \textbf{With read priority}:
-            \begin{enumerate}
-                \item Copy the dirty block into the \textbf{write buffer} (so it can be written to memory later).
-                \item \textbf{Immediately start fetching the new block} for the read miss.
-                \item Once memory is free, the dirty block in the write buffer is written back in the background.
-            \end{enumerate}
-        \end{itemize}
-    \end{enumerate}
-    \textcolor{Green3}{\faIcon{question-circle} \textbf{Why it works:}} the CPU gets the missing data sooner and the dirty block write-back doesn't block the read fetch.
+        \begin{enumerate}
+            \item Cache uses \textbf{write-back} policy $\rightarrow$ writes only update cache and mark block as dirty.
+            \item On a \textbf{read miss}, we need to bring a new block into the cache.
+            \item If the victim block is \textbf{clean} (Dirty Bit is 0) $\rightarrow$ just replace it.
+            \item If the victim block is \textbf{dirty} (Dirty Bit is 1):
+                \begin{itemize}
+                    \item[\textcolor{Red2}{\faIcon{times}}] \textbf{Without read priority}: we'd write the dirty block back to memory \emph{before} fetching the new block $\rightarrow$ long delay before CPU gets the new data.
+                    \item[\textcolor{Green3}{\faIcon{check}}] \textbf{With read priority}:
+                        \begin{enumerate}
+                            \item Copy the dirty block into the \textbf{write buffer} (so it can be written to memory later).
+                            \item \textbf{Immediately start fetching the new block} for the read miss.
+                            \item Once memory is free, the dirty block in the write buffer is written back in the background.
+                        \end{enumerate}
+                \end{itemize}
+        \end{enumerate}
+        \textcolor{Green3}{\faIcon{question-circle} \textbf{Why it works:}} the CPU gets the missing data sooner and the dirty block write-back doesn't block the read fetch.
 \end{itemize}
 These ``\emph{read priority}'' methods aren't about \emph{reordering a generic queue arbitrarily}, they're about \textbf{changing the handling sequence inside the cache controller's normal process} so that when a \textbf{read miss} and a \textbf{write-related action} would normally compete for memory access, the \textbf{read gets serviced first} within that specific policy's procedure.
 

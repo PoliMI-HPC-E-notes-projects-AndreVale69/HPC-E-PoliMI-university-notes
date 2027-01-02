@@ -1,0 +1,1089 @@
+\section{Modeling}\label{sec:modeling}
+
+After discussing \emph{what a distributed system is}, we now move on to \textbf{how we can structure, describe, and reason about one} (i.e., how we can model it). We divide this section into four major parts:
+\begin{itemize}
+    \item \textbf{Software architecture}: \emph{what infrastructure supports applications?}
+    \item \textbf{Run-time architecture}: \emph{how are components organized and connected?}
+    \item \textbf{Interaction model}: \emph{what assumptions can we make about time and communication?}
+    \item \textbf{Failure model}: \emph{what can go wrong, and what can we guarantee despite failures?}
+\end{itemize}
+
+\newpage
+
+\subsection{Software Architecture and Middleware}\label{sec:modeling--software-architecture-and-middleware}
+
+Before examining specific distributed architectures such as client-server, peer-to-peer, or REST, we need to understand a more fundamental question: \emph{\textbf{how can applications running on different computers communicate and cooperate without having to manage every detail of the underlying platforms?}}
+
+\highspace
+Consider two machines:
+\begin{itemize}
+    \item Machine A runs Linux and an application written in Python.
+    \item Machine B runs Windows and an application written in Java.
+\end{itemize}
+They have different operating systems, programming environments, and potentially different hardware architectures.
+Nevertheless, we want their applications to \hl{communicate and cooperate as part of a single distributed system.}
+There are \textbf{two main approaches} to organizing the software infrastructure supporting this interaction: \textbf{Network Operating Systems (NOS)} and \textbf{Middleware}. Let's examine them in more detail.
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{network-wired} \textbf{Network OS-Based Architecture}}
+\end{flushleft}
+A \definition{Network Operating System (NOS)} is an \textbf{operating system} that \hl{provides facilities for computers to communicate over a network.} In a network OS-based architecture, applications rely directly on networking services provided by their respective operating systems.
+
+\highspace
+For example, a programmer may use TCP sockets to exchange messages between two machines. The operating system provides basic facilities such as:
+\begin{itemize}
+    \item Establishing network connections.
+    \item Sending and receiving bytes.
+    \item Managing transport protocols such as TCP and UDP.
+\end{itemize}
+\textcolor{Red2}{\faIcon{exclamation-triangle}} However, these facilities do \hl{not automatically define how the applications should interpret the exchanged data or coordinate their behavior.}
+
+\highspace
+Let's imagine another scenario. \emph{Machine A} wants to invoke an operation on \emph{Machine B}:
+\begin{lstlisting}[language=python]
+result = calculate_price(product_id)
+\end{lstlisting}
+If \texttt{calculate\_price()} is implemented on \emph{Machine B}, the programmer cannot simply invoke it as an ordinary local function. Instead, the application must implement the required communication logic:
+\begin{enumerate}
+    \item Establish a connection with \emph{Machine B}.
+    \item Serialize the request into a transferable representation.
+    \item Send the request across the network.
+    \item Wait for and receive a response.
+    \item Deserialize the response.
+    \item Handle network errors, timeouts, and other failures.
+\end{enumerate}
+Moreover, the implementations may need adaptations for different programming environments and platform-specific interfaces.
+
+\highspace
+Notice that \hl{some of these problems are common to almost every distributed application.} \emph{\textbf{Why should every application developer have to implement them again?}} This motivates the second approach: \textbf{middleware-based architecture}.
+
+\highspace
+In summary, in a \textbf{Network Operating System (NOS)-based architecture}, each machine maintains its own independent operating system, execution environment, and applications. \hl{Distributed applications communicate directly through the networking facilities provided by their respective operating systems.}
+
+\highspace
+Although applications must agree on a common communication protocol and compatible interfaces, they are individually responsible for implementing the mechanisms necessary to exchange information, such as serialization, message transmission, reception, and error handling.
+
+\highspace
+\textcolor{Red2}{\faIcon{exclamation-triangle}} Therefore, the \textbf{main limitation} is the \textbf{absence of a common, higher-level abstraction for distributed communication}. Communication logic may be duplicated across applications, and changes to the communication protocol may require coordinated modifications to multiple components. This motivates the introduction of middleware, which encapsulates common distributed communication mechanisms into a reusable software layer.
+
+\highspace
+\begin{examplebox}[: NOS-based architecture]
+    Consider an example involving 3 machines with different operating systems and programming languages. We want to \textbf{build a distributed e-commerce application}:
+    \begin{itemize}
+        \item \textbf{Machine A}: Linux, Python (manages customer orders).
+        \item \textbf{Machine B}: Windows, C\# (calculates product prices).
+        \item \textbf{Machine C}: macOS, Java (manages the product inventory).
+    \end{itemize}
+    \emph{Machine A} and \emph{Machine C} both need to access the `calculate\_price()' functionality provided by \emph{Machine B}.
+
+    \highspace
+    In a NOS-based architecture, the operating systems provide networking facilities, but the applications are responsible for implementing their communication mechanisms.
+
+    \highspace
+    In the following image, the orange blocks represent communication mechanisms independently implemented by application developers. The dashed blue band marks the \textbf{Network OS layer}: it is the \hl{bottom of each machine's software stack}, each machine has its own, and it only offers sockets and TCP/IP. Everything above it, orange blocks included, is application code.
+
+    \begin{center}
+        \tikzsetnextfilename{nos-based-architecture-example}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                x=0.0285cm, y=-0.031cm,
+                font=\small,
+                machine/.style={draw=slate, fill=slate!3, rounded corners=2pt, thick},
+                box/.style={draw=#1, fill=#1!12, rounded corners=1.5pt, thick},
+                link/.style={draw=black!55},
+            ]
+            \colorlet{slate}{black!55!blue!40!gray}
+            \colorlet{svc}{blue!70!black}
+            \colorlet{code}{orange!85!black}
+            \colorlet{nos}{cyan!55!blue!85!black}
+
+            \foreach \x/\os/\svcname/\lang in {
+                4/Linux/Orders/Python,
+                124/Windows/Pricing/C\#,
+            244/macOS/Inventory/Java} {
+                \pgfmathsetmacro{\c}{\x+56}
+                % machine frame
+                \draw[machine] (\x,5) rectangle ++(112,247);
+                \node[font=\normalsize\bfseries] at (\c,18) {\os};
+                % application
+                \draw[box=svc] (\x+6,32) rectangle ++(100,47);
+                \node[font=\small\bfseries] at (\c,47) {\svcname};
+                \node[font=\footnotesize] at (\c,64) {\lang};
+                \draw[link] (\c,79) -- (\c,92);
+                % custom communication code
+                \draw[box=code] (\x+6,92) rectangle ++(100,88);
+                \node[font=\footnotesize, align=center] at (\c,136) {%
+                    \textbf{Custom code}\\[2pt]
+                Serialization\\ Message format\\ Send / receive\\ Error handling};
+                \draw[link] (\c,180) -- (\c,193);
+                % operating system
+                \draw[box=nos] (\x+6,193) rectangle ++(100,45);
+                \node[font=\footnotesize, align=center] at (\c,215.5)
+                {\textbf{\color{nos}Network OS}\\ \os{} kernel:\\ sockets, TCP/IP};
+            }
+
+            % the NOS layer: one per machine, at the bottom of each stack
+            \draw[nos, very thick, dashed, rounded corners=3pt] (0,187) rectangle (360,244);
+            \node[nos, font=\footnotesize\bfseries, rotate=90, anchor=south]
+            at (0,215.5) {NOS layer};
+
+            % network
+            \draw[link, thick] (60,252) |- (114,278);
+            \draw[link, thick] (300,252) |- (246,278);
+            \draw[link, thick] (180,252) -- (180,262);
+            \draw[thick, draw=slate, fill=slate!12, rounded corners=16*0.031cm]
+            (114,262) rectangle (246,294);
+            \node[font=\normalsize] at (180,278) {Network};
+        \end{tikzpicture}
+    \end{center}
+    The \emph{Machine A} (Python) to obtain the price of product 42,  manually implements the communication:
+\begin{lstlisting}[language=python]
+def get_price(product_id):
+    connection = socket.socket()
+    connection.connect(("192.168.1.20", 5000))
+
+    message = f"CALCULATE_PRICE:{product_id}"
+    connection.sendall(message.encode())
+
+    response = connection.recv(1024)
+    connection.close()
+
+    return float(response.decode())
+\end{lstlisting}
+    The server (\emph{Machine B}, C\#) must understand the communication protocol we invented:
+\begin{lstlisting}[language={[Sharp]C}]
+string request = ReceiveMessage(socket);
+
+string[] parts = request.Split(':');
+
+if (parts[0] == "CALCULATE_PRICE") {
+    int productId = int.Parse(parts[1]);
+
+    double price = CalculatePrice(productId);
+
+    SendMessage(socket, price.ToString());
+}
+\end{lstlisting}
+    Finally, we need to implement the communication mechanisms again (already in Python), but this time in Java (\emph{Machine C}):
+\begin{lstlisting}[language=Java]
+double getPrice(int productId) {
+    Socket socket = new Socket("192.168.1.20", 5000);
+
+    String message = "CALCULATE_PRICE:" + productId;
+
+    sendMessage(socket, message);
+    String response = receiveMessage(socket);
+
+    socket.close();
+
+    return Double.parseDouble(response);
+}
+\end{lstlisting}
+    The \textbf{problem} is clear, we are \hl{implementing similar communication logic three times, using three different programming languages.} We have manually established an application-level protocol:
+\begin{lstlisting}
+Request: CALCULATE_PRICE: 42
+Response: 99.50
+\end{lstlisting}
+    The operating systems know nothing about this protocol. They simply transport bytes.
+
+    \highspace
+    The NOS is \textbf{not an additional software layer above Linux or Windows}. \hl{It is the operating system itself, equipped with networking capabilities.} The distinction is:
+
+    \begin{center}
+        \begin{tabularx}{\linewidth}{@{} >{\raggedright\arraybackslash}p{.3\linewidth} >{\raggedright\arraybackslash}X @{}}
+            \toprule
+            \textbf{Layer} & \textbf{Responsibility} \\
+            \midrule
+            Application                 & Business logic, e.g. calculating prices \\[.3em]
+            Custom communication code   & Defining and interpreting application messages \\[1.5em]
+            NOS                         & Networking facilities, sockets, TCP/IP, process management, memory management, etc. \\[1.5em]
+            Hardware                    & Physical computing and networking resources \\
+            \bottomrule
+        \end{tabularx}
+    \end{center}
+
+    On the following pages, we will introduce middleware. It will be placed \textbf{between the application and the NOS}, replacing much of the custom communication code.
+\end{examplebox}
+
+\newpage
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{network-os-architecture}
+    \tikzwidth{\linewidth}
+    \def\nosdx{0.15cm}% inner content shifted away from the data-path lane
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            every node/.append style={execute at begin node={\hyphenpenalty=10000}},
+            % layers of one machine
+            layer/.style={draw=black!70, thick, rounded corners=2pt, minimum width=4.35cm},
+            app/.style={layer, fill=blue!6, minimum height=3.2cm},
+            api/.style={layer, fill=orange!18, minimum height=0.95cm, align=center},
+            nos/.style={draw=green!40!black, line width=1.6pt, rounded corners=3pt,
+            fill=green!10, minimum width=4.35cm, minimum height=4.45cm},
+            hw/.style={layer, fill=gray!18, minimum height=0.75cm, align=center},
+            ltitle/.style={font=\small\bfseries, anchor=north, align=center},
+            lsub/.style={font=\footnotesize, anchor=north, align=center, text=black!70},
+            % boxes inside the layers
+            logic/.style={draw=blue!50!black, fill=white, rounded corners=2pt,
+            text width=3.55cm, align=center, font=\footnotesize, inner sep=3pt},
+            comm/.style={draw=red!60!black, dashed, thick, fill=red!3, rounded corners=2pt,
+            text width=3.55cm, align=left, font=\footnotesize, inner sep=3pt},
+            chip/.style={draw=green!40!black, fill=white, rounded corners=1.5pt,
+            minimum width=3.3cm, minimum height=0.6cm, font=\footnotesize, align=center},
+            machine/.style={draw=black!45, dashed, rounded corners=5pt, inner sep=5pt},
+            peer/.style={<->, thick, dashed, shorten <=2pt, shorten >=2pt},
+            path/.style={->, line width=1.3pt, red!70!black},
+            panel/.style={rounded corners=2pt, thick, text width=5.15cm, align=left,
+            font=\footnotesize, inner sep=4pt},
+        ]
+
+        % ---------------------------------------------------------------- Machine A
+        \node[hw] (hwA) at (2.2,6.9) {};
+        \node[align=center] at ($(hwA.center)+(\nosdx,0)$) {Hardware + NIC\\[-1pt]{\footnotesize(e.g.\ x86-64)}};
+        \node[nos, anchor=south] (osA) at ($(hwA.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(osA.north)+(\nosdx,-0.08)$) {NETWORK OS\\[-1pt]Linux kernel};
+        \node[lsub] at ($(osA.north)+(\nosdx,-0.85)$) {(+ processes, files, \dots)};
+        \node[chip] (connA) at ($(osA.north)+(\nosdx,-1.75)$) {connections \& ports};
+        \node[chip, below=0.15cm of connA] (tcpA) {transport: TCP\,|\,UDP};
+        \node[chip, below=0.15cm of tcpA]  (ipA)  {network: IP routing};
+        \node[chip, below=0.15cm of ipA]   (drvA) {NIC driver};
+        \node[api, anchor=south] (apiA) at ($(osA.north)+(0,0.15)$) {};
+        \node[align=center] at ($(apiA.center)+(\nosdx,0)$)
+        {\textbf{Socket API} (POSIX)\\[-1pt]{\footnotesize\ttfamily connect() send() recv()}};
+        \node[app, anchor=south] (appA) at ($(apiA.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(appA.north)+(\nosdx,-0.08)$) {Python application};
+        \node[logic, anchor=north] (bizA) at ($(appA.north)+(\nosdx,-0.6)$)
+        {business logic\\{\ttfamily r = calculate\_price(id)}};
+        \node[comm, anchor=north] (comA) at ($(bizA.south)+(0,-0.2)$)
+        {\textbf{\color{red!60!black}written in Python:}\\
+        connect, serialize, send,\\ receive, deserialize,\\ errors \& timeouts};
+        \node[machine, fit=(hwA)(appA)] (mA) {};
+        \node[font=\bfseries, anchor=south] at (mA.north) {Machine A};
+
+        % ---------------------------------------------------------------- Machine B
+        \node[hw] (hwB) at (9.5,6.9) {};
+        \node[align=center] at ($(hwB.center)+(-\nosdx,0)$) {Hardware + NIC\\[-1pt]{\footnotesize(e.g.\ ARM64)}};
+        \node[nos, anchor=south] (osB) at ($(hwB.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(osB.north)+(-\nosdx,-0.08)$) {NETWORK OS\\[-1pt]Windows kernel};
+        \node[lsub] at ($(osB.north)+(-\nosdx,-0.85)$) {(+ processes, files, \dots)};
+        \node[chip] (connB) at ($(osB.north)+(-\nosdx,-1.75)$) {connections \& ports};
+        \node[chip, below=0.15cm of connB] (tcpB) {transport: TCP\,|\,UDP};
+        \node[chip, below=0.15cm of tcpB]  (ipB)  {network: IP routing};
+        \node[chip, below=0.15cm of ipB]   (drvB) {NIC driver};
+        \node[api, anchor=south] (apiB) at ($(osB.north)+(0,0.15)$) {};
+        \node[align=center] at ($(apiB.center)+(-\nosdx,0)$)
+        {\textbf{Socket API} (Winsock)\\[-1pt]{\footnotesize\ttfamily connect() send() recv()}};
+        \node[app, anchor=south] (appB) at ($(apiB.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(appB.north)+(-\nosdx,-0.08)$) {Java application};
+        \node[logic, anchor=north] (bizB) at ($(appB.north)+(-\nosdx,-0.6)$)
+        {business logic\\{\ttfamily calculatePrice(int)}};
+        \node[comm, anchor=north] (comB) at ($(bizB.south)+(0,-0.2)$)
+        {\textbf{\color{red!60!black}written again, in Java:}\\
+        accept, receive, deserialize,\\ serialize, send,\\ errors \& timeouts};
+        \node[machine, fit=(hwB)(appB)] (mB) {};
+        \node[font=\bfseries, anchor=south] at (mB.north) {Machine B};
+
+        % ---------------------------------------------------------------- Network
+        \node[cloud, cloud puffs=11, aspect=2.6, draw=black!60, fill=cyan!8,
+        minimum width=3.2cm, minimum height=1.2cm, font=\footnotesize, align=center]
+        (net) at (5.85,5.55) {Network\\[-1pt](bits on the wire)};
+        \draw[very thick, black!70] (hwA.south) |- (net.west);
+        \draw[very thick, black!70] (hwB.south) |- (net.east);
+
+        % ---------------------------------------------------------------- Middle column
+        % where the NOS starts: the system-call boundary
+        \draw[green!40!black, densely dotted, thick]
+        ($(osA.north east)+(0,0.075)$) -- ($(osB.north west)+(0,0.075)$)
+        ;
+        \node[font=\footnotesize, align=center, text=green!35!black]
+        at ($(apiA.east)!0.5!(apiB.west)$) {system calls\\[-1pt]\textbf{into the NOS} $\downarrow$};
+        % peer relations
+        \draw[peer, red!60!black] (comA.east) -- (comB.west)
+        node[midway, above, font=\footnotesize\bfseries, text=red!60!black, align=center]
+        {same protocol,\\[-1pt]coded twice}
+        node[midway, below, font=\footnotesize, text=red!60!black, align=center]
+        {must match\\[-1pt]byte by byte};
+        \draw[->, thick, dashed, black!50] (bizA.east) -- (bizB.west)
+        node[midway, above, font=\footnotesize, text=black!60, align=center]
+        {remote call?}
+        node[midway, font=\Large, red!70!black] {$\times$};
+        \draw[peer, green!40!black] (tcpA.east) -- (tcpB.west)
+        node[midway, above, font=\footnotesize, text=green!35!black, align=center]
+        {TCP connection};
+        \draw[peer, green!40!black] (ipA.east) -- (ipB.west)
+        node[midway, below, font=\footnotesize, text=green!35!black, align=center]
+        {IP packets};
+        \node[font=\footnotesize, align=center, text=green!35!black]
+        at ($(connA.east)!0.5!(connB.west)+(0,0.05)$) {handled by\\[-1pt]the two NOSes};
+
+        % ---------------------------------------------------------------- Real data path
+        % the path runs in a free lane on the outer side of each stack
+        \coordinate (pA) at ($(appA.west |- comA.west)+(0.22,0)$);
+        \coordinate (pB) at ($(appB.east |- comB.east)+(-0.22,0)$);
+        \draw[path, rounded corners=6pt] (comA.west) -- (pA) -- (pA |- hwA.south)
+        |- ($(net.south)+(0,-0.4)$) -| (pB |- hwB.south) -- (pB) -- (comB.east);
+        \node[font=\footnotesize, text=red!70!black, fill=white, inner sep=1pt]
+        at ($(net.south)+(0,-0.4)$) {actual data path: raw bytes};
+
+        % ---------------------------------------------------------------- Panels
+        \node[panel, draw=green!40!black, fill=green!5, anchor=north west] (pro)
+        at ($(mA.west |- net.south)+(0,-0.8)$) {%
+            \textbf{\color{green!35!black}What the NOS provides}\\
+            {\color{black!70}(on each machine, independently)}\par\smallskip
+            \begin{tabular}{@{}l@{\,}p{4.75cm}@{}}
+                \checkmark & \raggedright open/close connections, ports \tabularnewline
+                \checkmark & \raggedright send and receive \emph{raw bytes} \tabularnewline
+                \checkmark & \raggedright TCP/UDP, IP routing, drivers \tabularnewline
+                \checkmark & \raggedright socket API for local apps \tabularnewline
+        \end{tabular}};
+        \node[panel, draw=red!60!black, fill=red!4, anchor=north east] (con)
+        at ($(mB.east |- net.south)+(0,-0.8)$) {%
+            \textbf{\color{red!60!black}What each application must do}\\
+            {\color{black!70}(the NOS does not know)}\par\smallskip
+            \begin{tabular}{@{}l@{\,}p{4.75cm}@{}}
+                $\times$ & \raggedright what the bytes \emph{mean} (format) \tabularnewline
+                $\times$ & \raggedright serialization, request/reply \tabularnewline
+                $\times$ & \raggedright errors, timeouts, retries \tabularnewline
+                $\times$ & \raggedright POSIX vs.\ Winsock differences \tabularnewline
+        \end{tabular}};
+        \node[draw=blue!50!black, very thick, fill=blue!6, rounded corners=3pt,
+            text width=10.8cm, align=center, inner sep=5pt, font=\footnotesize,
+        anchor=north] (idea) at ($(pro.south -| net)+(0,-0.15)$) {%
+            \textbf{Main limitation:} there is \emph{no common layer above the NOSes}.
+            The communication logic is duplicated in every application, and changing the
+            protocol means changing all of them together.
+        $\Rightarrow$ factor it into a reusable layer: \textbf{Middleware}};
+    \end{tikzpicture}
+    \caption{\textbf{Network OS-based architecture.} Each machine runs its own,
+        independent OS. The \textbf{Network OS} (green) is the part of it that provides
+        networking services (TCP/UDP, IP, drivers) and exposes them to applications
+        through the socket API. Dashed arrows are \emph{logical} relations (who must
+        agree with whom); the solid red arrow is the \emph{physical} route every message
+        takes: down through the sender's stack, across the network, up through the
+        receiver's stack. Along this route the NOSes see only raw bytes; what they
+    mean is defined, twice, by the applications.}
+    \label{fig:network-os-architecture}
+\end{figure}
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{layer-group} \textbf{Middleware-Based Architecture}}
+\end{flushleft}
+\definition{Middleware} is a \textbf{software layer} positioned logically \hl{between distributed applications and the underlying operating-system/network facilities.} Its purpose is to \hl{provide reusable services and abstractions that simplify the development of distributed applications.}
+
+\highspace
+\textcolor{Green3}{\faIcon[regular]{lightbulb}} The central idea is that applications communicate through a \textbf{common, well-defined API} instead of dealing directly with all the underlying networking details.
+
+\highspace
+For example, consider a middleware supporting Remote Procedure Calls (RPC). An application may invoke:
+\begin{lstlisting}[language=python]
+result = remote_service.calculate_price(product_id)
+\end{lstlisting}
+The middleware can take responsibility for: (1) serializing arguments, (2) transmitting requests, (3) receiving responses, and (4) reconstructing results. The \hl{programmer works with a higher-level abstraction}, like invoking a remote operation rather than manually transmitting bytes over a socket.
+
+\highspace
+The middleware also \textbf{hides many differences between platforms} by providing compatible interfaces and communication protocols.
+Note: the operating systems are still involved. Middleware does not replace their networking facilities, \textbf{it builds higher-level abstractions on top of them}.
+
+\begin{table}[!htp]
+    \centering
+    \begin{tabular}{@{} >{\raggedright\arraybackslash}p{.22\linewidth} >{\raggedright\arraybackslash}p{.34\linewidth} >{\raggedright\arraybackslash}p{.34\linewidth} @{}}
+        \toprule
+        \textbf{Aspect} & \textbf{Network OS-Based} & \textbf{Middleware-Based} \\
+        \midrule
+        Communication abstraction & OS networking facilities & High-level APIs \\[1.8em]
+        Platform differences & Largely handled by application developers & Partly hidden by middleware \\[1.8em]
+        Coordination services & Often developed by applications & Can be provided as reusable services \\[1.8em]
+        Development complexity & More low-level concerns & More infrastructure functionality reused \\[1.8em]
+        Examples & Direct socket programming & RPC frameworks, message brokers \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\noindent
+Middleware simplifies many aspects of distribution, but it does \hl{not make remote communication identical to local execution.} Network latency, partial failures, and inconsistent system states remain relevant.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{middleware-architecture}
+    \tikzwidth{\linewidth}
+    \def\nosdx{0.15cm}% inner content shifted away from the data-path lane
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            every node/.append style={execute at begin node={\hyphenpenalty=10000}},
+            % layers of one machine (same look as the NOS-based figure)
+            layer/.style={draw=black!70, thick, rounded corners=2pt, minimum width=4.35cm},
+            app/.style={layer, fill=blue!6, minimum height=1.6cm},
+            mwapi/.style={layer, fill=violet!20, minimum height=0.95cm},
+            mw/.style={draw=violet!60!black, line width=1.6pt, rounded corners=3pt,
+            fill=violet!7, minimum width=4.35cm, minimum height=2.85cm},
+            api/.style={layer, fill=orange!18, minimum height=0.95cm},
+            nos/.style={draw=green!40!black, line width=1.6pt, rounded corners=3pt,
+            fill=green!10, minimum width=4.35cm, minimum height=3.55cm},
+            hw/.style={layer, fill=gray!18, minimum height=0.75cm},
+            ltitle/.style={font=\small\bfseries, anchor=north, align=center},
+            % boxes inside the layers
+            logic/.style={draw=blue!50!black, fill=white, rounded corners=2pt,
+            text width=3.55cm, align=center, font=\footnotesize, inner sep=3pt},
+            svc/.style={draw=violet!60!black, fill=white, rounded corners=1.5pt,
+            minimum width=1.7cm, minimum height=0.5cm, font=\footnotesize, inner sep=1pt},
+            chip/.style={draw=green!40!black, fill=white, rounded corners=1.5pt,
+            minimum width=3.3cm, minimum height=0.5cm, font=\footnotesize, align=center},
+            machine/.style={draw=black!45, dashed, rounded corners=5pt, inner sep=5pt},
+            peer/.style={<->, thick, dashed, shorten <=2pt, shorten >=2pt},
+            path/.style={->, line width=1.3pt, red!70!black},
+            mid/.style={font=\footnotesize, align=center},
+            panel/.style={rounded corners=2pt, thick, text width=5.15cm, align=left,
+            font=\footnotesize, inner sep=4pt},
+        ]
+
+        % ================================================================ Machine A
+        \node[hw] (hwA) at (2.2,6.9) {};
+        \node[align=center] at ($(hwA.center)+(\nosdx,0)$)
+        {Hardware + NIC\\[-1pt]{\footnotesize(e.g.\ x86-64)}};
+        % --- Network OS: unchanged
+        \node[nos, anchor=south] (osA) at ($(hwA.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(osA.north)+(\nosdx,-0.08)$) {NETWORK OS\\[-1pt]Linux kernel};
+        \node[chip] (connA) at ($(osA.north)+(\nosdx,-1.2)$) {connections \& ports};
+        \node[chip, below=0.12cm of connA] (tcpA) {transport: TCP\,|\,UDP};
+        \node[chip, below=0.12cm of tcpA]  (ipA)  {network: IP routing};
+        \node[chip, below=0.12cm of ipA]   (drvA) {NIC driver};
+        \node[api, anchor=south] (apiA) at ($(osA.north)+(0,0.15)$) {};
+        \node[align=center] at ($(apiA.center)+(\nosdx,0)$)
+        {\textbf{Socket API} (POSIX)\\[-1pt]{\footnotesize\ttfamily connect() send() recv()}};
+        % --- Middleware: the new layer
+        \node[mw, anchor=south] (mwA) at ($(apiA.north)+(0,0.15)$) {};
+        \node[ltitle, text=violet!60!black] at ($(mwA.north)+(\nosdx,-0.08)$)
+        {MIDDLEWARE\\[-1pt]{\footnotesize\mdseries(library, e.g.\ gRPC)}};
+        \node[svc] (sA1) at ($(mwA.north)+(\nosdx,-1.25)+(-0.9,0)$) {(de)serialize};
+        \node[svc] (sA2) at ($(mwA.north)+(\nosdx,-1.25)+(0.9,0)$) {send/receive};
+        \node[svc] (sA3) at ($(sA1)+(0,-0.58)$) {failures};
+        \node[svc] (sA4) at ($(sA2)+(0,-0.58)$) {naming};
+        \node[svc] (sA5) at ($(sA3)+(0,-0.58)$) {security};
+        \node[svc] (sA6) at ($(sA4)+(0,-0.58)$) {transactions};
+        \node[mwapi, anchor=south] (mapiA) at ($(mwA.north)+(0,0.15)$) {};
+        \node[align=center] at ($(mapiA.center)+(\nosdx,0)$)
+        {\textbf{Middleware API}\\[-1pt]{\footnotesize common to all platforms}};
+        % --- Application: business logic only
+        \node[app, anchor=south] (appA) at ($(mapiA.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(appA.north)+(\nosdx,-0.08)$) {Python application};
+        \node[logic, anchor=north] (bizA) at ($(appA.north)+(\nosdx,-0.58)$)
+        {business logic only\\{\ttfamily calculate\_price(id)}};
+        \node[machine, fit=(hwA)(appA)] (mA) {};
+        \node[font=\bfseries, anchor=south] at (mA.north) {Machine A};
+
+        % ================================================================ Machine B
+        \node[hw] (hwB) at (9.5,6.9) {};
+        \node[align=center] at ($(hwB.center)+(-\nosdx,0)$)
+        {Hardware + NIC\\[-1pt]{\footnotesize(e.g.\ ARM64)}};
+        \node[nos, anchor=south] (osB) at ($(hwB.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(osB.north)+(-\nosdx,-0.08)$) {NETWORK OS\\[-1pt]Windows kernel};
+        \node[chip] (connB) at ($(osB.north)+(-\nosdx,-1.2)$) {connections \& ports};
+        \node[chip, below=0.12cm of connB] (tcpB) {transport: TCP\,|\,UDP};
+        \node[chip, below=0.12cm of tcpB]  (ipB)  {network: IP routing};
+        \node[chip, below=0.12cm of ipB]   (drvB) {NIC driver};
+        \node[api, anchor=south] (apiB) at ($(osB.north)+(0,0.15)$) {};
+        \node[align=center] at ($(apiB.center)+(-\nosdx,0)$)
+        {\textbf{Socket API} (Winsock)\\[-1pt]{\footnotesize\ttfamily connect() send() recv()}};
+        \node[mw, anchor=south] (mwB) at ($(apiB.north)+(0,0.15)$) {};
+        \node[ltitle, text=violet!60!black] at ($(mwB.north)+(-\nosdx,-0.08)$)
+        {MIDDLEWARE\\[-1pt]{\footnotesize\mdseries(library, e.g.\ gRPC)}};
+        \node[svc] (sB1) at ($(mwB.north)+(-\nosdx,-1.25)+(-0.9,0)$) {(de)serialize};
+        \node[svc] (sB2) at ($(mwB.north)+(-\nosdx,-1.25)+(0.9,0)$) {send/receive};
+        \node[svc] (sB3) at ($(sB1)+(0,-0.58)$) {failures};
+        \node[svc] (sB4) at ($(sB2)+(0,-0.58)$) {naming};
+        \node[svc] (sB5) at ($(sB3)+(0,-0.58)$) {security};
+        \node[svc] (sB6) at ($(sB4)+(0,-0.58)$) {transactions};
+        \node[mwapi, anchor=south] (mapiB) at ($(mwB.north)+(0,0.15)$) {};
+        \node[align=center] at ($(mapiB.center)+(-\nosdx,0)$)
+        {\textbf{Middleware API}\\[-1pt]{\footnotesize common to all platforms}};
+        \node[app, anchor=south] (appB) at ($(mapiB.north)+(0,0.15)$) {};
+        \node[ltitle] at ($(appB.north)+(-\nosdx,-0.08)$) {Java application};
+        \node[logic, anchor=north] (bizB) at ($(appB.north)+(-\nosdx,-0.58)$)
+        {business logic only\\{\ttfamily calculatePrice(int)}};
+        \node[machine, fit=(hwB)(appB)] (mB) {};
+        \node[font=\bfseries, anchor=south] at (mB.north) {Machine B};
+
+        % ================================================================ Network
+        \node[cloud, cloud puffs=11, aspect=2.6, draw=black!60, fill=cyan!8,
+        minimum width=3.2cm, minimum height=1.2cm, font=\footnotesize, align=center]
+        (net) at (5.85,5.55) {Network\\[-1pt](bits on the wire)};
+        \draw[very thick, black!70] (hwA.south) |- (net.west);
+        \draw[very thick, black!70] (hwB.south) |- (net.east);
+
+        % ================================================================ Middle column
+        % application level: now a real remote call
+        \draw[->, thick, dashed, blue!50!black, shorten >=2pt, shorten <=2pt]
+        (bizA.east) -- (bizB.west)
+        node[midway, above, mid, text=blue!50!black] {remote call}
+        node[midway, below, font=\large, text=blue!50!black] {\checkmark};
+        % middleware level: written once, speaks a common protocol
+        \node[mid, text=violet!60!black] at ($(mwA.north east)!0.5!(mwB.north west)+(0,-0.55)$)
+        {\textbf{new layer,}\\[-1pt]\textbf{added on top}\\[-1pt]\textbf{of the NOS}};
+        \draw[peer, violet!60!black] (mwA.east |- sA4) -- (mwB.west |- sB3)
+        node[midway, above, mid, text=violet!60!black] {common protocol}
+        node[midway, below, mid, text=violet!60!black] {(e.g.\ HTTP/2\\[-1pt]+ Protobuf)};
+        % boundary between middleware and NOS
+        \node[mid, text=green!35!black] at ($(apiA.east)!0.5!(apiB.west)$)
+        {middleware calls\\[-1pt]\textbf{the NOS} $\downarrow$};
+        \draw[green!40!black, densely dotted, thick]
+        ($(osA.north east)+(0,0.075)$) -- ($(osB.north west)+(0,0.075)$);
+        % NOS level: exactly as in the NOS-based architecture
+        \node[mid, text=green!35!black] at ($(osA.north east)!0.5!(osB.north west)+(0,-0.68)$)
+        {\textbf{same NOS}\\[-1pt]\textbf{as before,}\\[-1pt]\textbf{unchanged}};
+        \draw[peer, green!40!black] (tcpA.east) -- (tcpB.west)
+        node[midway, above, mid, text=green!35!black] {TCP connection};
+        \draw[peer, green!40!black] (ipA.east) -- (ipB.west)
+        node[midway, below, mid, text=green!35!black] {IP packets};
+
+        % ================================================================ Real data path
+        % 1) the application only calls the middleware API
+        \draw[path] (bizA.south) -- (bizA.south |- mapiA.north);
+        \draw[path] (bizB.south |- mapiB.north) -- (bizB.south);
+        % 2) the middleware (serialize, send) hands the bytes to the NOS
+        \coordinate (pA) at ($(appA.west |- sA1.west)+(0.22,0)$);
+        \coordinate (pB) at ($(appB.east |- sB2.east)+(-0.22,0)$);
+        \draw[path, rounded corners=6pt] (sA1.west) -- (pA) -- (pA |- hwA.south)
+        |- ($(net.south)+(0,-0.4)$) -| (pB |- hwB.south) -- (pB) -- (sB2.east);
+        \node[font=\footnotesize, text=red!70!black, fill=white, inner sep=1pt]
+        at ($(net.south)+(0,-0.4)$) {data still flows through both NOSes};
+
+        % ================================================================ Panels
+        \node[panel, anchor=north west] (pro)
+        at ($(mA.west |- net.south)+(0,-0.8)$) {%
+            \textbf{\color{green!35!black}The NOS still provides}\par\smallskip
+            \begin{tabular}{@{}l@{\,}p{4.75cm}@{}}
+                \checkmark & \raggedright connections, ports, raw bytes \tabularnewline
+                \checkmark & \raggedright TCP/UDP, IP routing, drivers \tabularnewline
+                \checkmark & \raggedright the socket API, now used by the middleware \tabularnewline
+        \end{tabular}};
+        \node[panel, anchor=north east] (con)
+        at ($(mB.east |- net.south)+(0,-0.8)$) {%
+            \textbf{\color{violet!60!black}The middleware adds}\par\smallskip
+            \begin{tabular}{@{}l@{\,}p{4.75cm}@{}}
+                $+$ & \raggedright serialization and remote calls \tabularnewline
+                $+$ & \raggedright failure handling, naming, security \tabularnewline
+                $+$ & \raggedright one API that hides POSIX vs.\ Winsock \tabularnewline
+        \end{tabular}};
+        \begin{scope}[on background layer]
+            \path let \p1 = (pro.south), \p2 = (con.south) in
+            coordinate (low) at (0, {min(\y1,\y2)});
+            \draw[draw=green!40!black, fill=green!5, rounded corners=2pt, thick]
+            (pro.north west) rectangle (pro.east |- low);
+            \draw[draw=violet!60!black, fill=violet!5, rounded corners=2pt, thick]
+            (con.north west) rectangle (con.east |- low);
+        \end{scope}
+        \node[draw=blue!50!black, very thick, fill=blue!6, rounded corners=3pt,
+            text width=10.8cm, align=center, inner sep=5pt, font=\footnotesize,
+        anchor=north] (idea) at ($(net |- low)+(0,-0.15)$) {%
+            \textbf{Middleware does not remove the NOS, it enhances it:} it is built on top
+            of the socket API and turns ``send bytes'' into ``call an operation''.
+        Latency, partial failures and inconsistent states still remain.};
+    \end{tikzpicture}
+    \caption{\textbf{Middleware-based architecture.} The same two machines as in the
+        NOS-based architecture, with one extra layer. The Network OS (green) is still
+        there and still moves the bytes; the middleware (violet) sits on top of its
+        socket API, offers the applications a common high-level API, and implements
+    once the communication logic that each application had to write by itself.}
+    \label{fig:middleware-architecture}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{@{} >{\raggedright\arraybackslash}p{.19\linewidth} >{\raggedright\arraybackslash}p{.23\linewidth} >{\raggedright\arraybackslash}p{.48\linewidth} @{}}
+        \toprule
+        \textbf{Layer} & \textbf{Abstraction} & \textbf{Responsibility} \\
+        \midrule
+        Hardware & Signals & Allows machines to exchange physical signals. \\[1.6em]
+        NOS & Bytes & Allows applications to exchange bytes without directly managing networking hardware and transport protocols. \\[4em]
+        Middleware & Distributed interactions & Allows applications to exchange structured information or invoke remote operations without manually managing low-level communication. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Levels of abstraction in distributed communication.}
+    \label{tab:distributed-communication-abstraction-levels}
+\end{table}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{layer-group} \textbf{Middleware as a Functional Abstraction}}
+\end{flushleft}
+We have described \textbf{where middleware fits} in a distributed system, and now we need to understand \textbf{what services it provides}.
+
+\highspace
+A fundamental property is that middleware typically provides \textbf{business-\break unaware services}. This means that \hl{middleware does \textbf{not} need to understand the specific business logic of an application.}
+
+\highspace
+\begin{examplebox}[: Business-Unaware Middleware in E-Commerce]
+    Consider an e-commerce platform:
+    \begin{itemize}
+        \item The application knows what a customer, product, order, or payment represents.
+        \item The middleware does not need to know these concepts.
+    \end{itemize}
+\end{examplebox}
+
+\highspace
+Instead, it \hl{provides generic mechanisms for communicating, coordinating, and managing the distributed components} implementing that business logic.
+We can \textbf{classify middleware functionality} into three main categories:
+\begin{enumerate}
+    \item \important{Communication and Coordination Services.} \emph{How do distributed components communicate and coordinate?}
+
+        These services determine \hl{how distributed components exchange information and coordinate their activities.} Communication can be:
+        \begin{itemize}
+            \item \textbf{Synchronous}, the \textbf{caller waits} for a response before continuing.
+            \item \textbf{Asynchronous}, the \textbf{sender} can \textbf{continue} without waiting for a response.
+            \item \textbf{Point-to-point}, where a message is sent to a \textbf{specific recipient}.
+            \item \textbf{Multicast}, where a message is sent to \textbf{multiple recipients} simultaneously.
+        \end{itemize}
+        In addition to communication, middleware can also provide \textbf{coordination primitives}, such as distributed locks, synchronization mechanisms, or coordination protocols.
+
+        \begin{figure}[H]
+            \centering
+            \tikzsetnextfilename{middleware-communication-coordination}
+            \tikzwidth{\linewidth}
+            \begin{tikzpicture}[
+                    font=\small,
+                    >={Stealth[length=2mm]},
+                    panel/.style={draw=violet!60!black, thick, rounded corners=3pt, fill=violet!4},
+                    title/.style={anchor=north west, font=\small\bfseries, text=violet!60!black},
+                    comp/.style={draw=black!70, thick, rounded corners=2pt, fill=blue!8,
+                    minimum width=1.5cm, minimum height=0.5cm, font=\footnotesize, align=center},
+                    mwnode/.style={comp, fill=violet!15, draw=violet!60!black},
+                    life/.style={draw=black!40, dashed},
+                    msg/.style={->, thick},
+                    note/.style={font=\scriptsize, align=center},
+                ]
+
+                % Synchronous
+                \draw[panel] (0,0) rectangle (5.55,3.9);
+                \node[title] at (0.1,3.85) {Synchronous {\normalfont\footnotesize(e.g.\ blocking RPC)}};
+                \node[comp] (cal) at (1.2,3.05) {Caller};
+                \node[comp] (cle) at (4.3,3.05) {Callee};
+                \draw[life] (cal.south) -- (1.2,0.2);
+                \draw[life] (cle.south) -- (4.3,0.2);
+                \fill[red!30, draw=red!60!black] (1.12,2.55) rectangle (1.28,0.85);
+                \fill[blue!20, draw=blue!50!black] (4.22,2.25) rectangle (4.38,1.2);
+                \draw[msg] (1.28,2.55) -- (4.22,2.25) node[midway, above, note] {request};
+                \draw[msg] (4.22,1.2) -- (1.28,0.9) node[midway, below, note] {response};
+                \node[note, anchor=west, text=red!60!black] at (1.35,1.75) {caller is blocked:\\it waits for the reply};
+
+                % Asynchronous
+                \begin{scope}[xshift=5.85cm]
+                    \draw[panel] (0,0) rectangle (5.55,3.9);
+                    \node[title] at (0.1,3.85) {Asynchronous {\normalfont\footnotesize(e.g.\ message queue)}};
+                    \node[comp] (snd) at (1.0,3.05) {Sender};
+                    \node[comp] (rcv) at (4.5,3.05) {Receiver};
+                    \draw[life] (snd.south) -- (1.0,0.2);
+                    \draw[life] (rcv.south) -- (4.5,0.2);
+                    \foreach \i in {0,1,2}
+                    \draw[draw=violet!60!black, fill=violet!15] (2.4+0.25*\i,2.3) rectangle ++(0.22,0.35);
+                    \node[note, text=violet!60!black, above] at (2.735,2.65) {queue};
+                    \fill[green!30, draw=green!40!black] (0.92,2.5) rectangle (1.08,0.4);
+                    \fill[blue!20, draw=blue!50!black] (4.42,1.6) rectangle (4.58,0.75);
+                    \draw[msg] (1.08,2.5) -- (2.38,2.45) node[midway, below, note] {send};
+                    \draw[msg, dashed] (3.17,2.4) -- (4.42,1.6) node[midway, above right=-2pt, note] {later};
+                    \node[note, anchor=west, text=green!40!black] at (1.15,1.3) {sender continues\\without waiting};
+                \end{scope}
+
+                % Point-to-point
+                \draw[panel] (0,-3.4) rectangle (3.6,-0.3);
+                \node[title] at (0.1,-0.35) {Point-to-point};
+                \node[comp] (ord) at (1.8,-1.3) {Order service};
+                \node[comp] (pay) at (1.8,-2.75) {Payment service};
+                \draw[msg] (ord) -- (pay) node[midway, right, note] {pay(order)};
+                \node[note, text=black!60] at (1.8,-3.18) {one specific recipient};
+
+                % Multicast
+                \draw[panel] (3.9,-3.4) rectangle (7.5,-0.3);
+                \node[title] at (4.0,-0.35) {Multicast};
+                \node[comp] (cfg) at (5.7,-1.3) {Config service};
+                \foreach \x/\n in {4.55/1, 5.7/2, 6.85/3}
+                \node[comp, minimum width=0.9cm] (s\n) at (\x,-2.75) {Svc \n};
+                \foreach \n in {1,2,3}
+                \draw[msg] (cfg.south) -- (s\n.north);
+                \node[note, text=black!60] at (5.7,-3.18) {``config updated'' to many};
+
+                % Coordination: distributed lock
+                \draw[panel] (7.8,-3.4) rectangle (11.4,-0.3);
+                \node[title] at (7.9,-0.35) {Coordination};
+                \node[mwnode] (lock) at (9.6,-1.3) {Lock service};
+                \node[comp, minimum width=1.2cm] (c1) at (8.6,-2.75) {Comp.\ 1};
+                \node[comp, minimum width=1.2cm] (c2) at (10.6,-2.75) {Comp.\ 2};
+                \draw[msg, green!40!black] (c1.north) -- (lock.south west)
+                node[pos=0.35, right, note, text=green!40!black] {granted\,\checkmark};
+                \draw[msg, red!60!black, dashed] (c2.north) -- (lock.south east)
+                node[pos=0.7, left, note, text=red!60!black] {waits};
+                \node[note, text=black!60] at (9.6,-3.18) {one holder at a time};
+            \end{tikzpicture}
+            % \caption{Communication and coordination services offered by middleware.
+            %     Top: in a synchronous interaction the caller waits for the response,
+            %     while in an asynchronous one the sender continues and the message is
+            %     delivered later. Bottom: a message can go to one specific recipient
+            %     (point-to-point) or to many (multicast); coordination primitives such as
+            % a distributed lock let components agree on who may act.}
+            \label{fig:middleware-communication-coordination}
+        \end{figure}
+
+    \item \important{Special Application Services.} \emph{How can we support common, more complex application requirements?}
+
+        These are \hl{reusable, higher-level functionalities} provided by middleware to \hl{solve common application problems.}
+
+        \begin{examplebox}[: E-commerce Middleware Services]
+            For example, consider these 3 completely different distributed systems:
+            \begin{itemize}
+                \item \textbf{E-commerce}: reserve a product and charge a customer.
+                \item \textbf{Banking}: withdraw money from one account and deposit it into another.
+                \item \textbf{Hotel booking}: reserve a room and register a payment.
+            \end{itemize}
+            Although their \hl{business logic} is completely \hl{different}, they share a \textbf{common technical requirement}: \hl{multiple operations must succeed together, or none of them should take effect.}
+
+            \highspace
+            Instead of implementing this mechanism independently for every application, \hl{middleware can provide a reusable distributed transaction service.}
+
+            \highspace
+            To visualize this concept, take a look at the following figure.
+
+            \begin{center}
+                \tikzsetnextfilename{middleware-application-services}
+                \tikzwidth{\textwidth}
+                \begin{tikzpicture}[
+                        font=\normalsize,
+                        >={Stealth[length=2mm]},
+                        comp/.style={draw=black!70, thick, rounded corners=2pt, fill=blue!8,
+                        minimum width=2.6cm, minimum height=0.8cm, font=\small, align=center},
+                        chip/.style={draw=violet!60!black, fill=white, rounded corners=2pt,
+                        text width=2.35cm, minimum height=1.15cm, align=center, font=\footnotesize},
+                        hot/.style={chip, very thick, fill=violet!18},
+                        role/.style={font=\footnotesize\itshape, align=right, anchor=north east},
+                        msg/.style={->, thick},
+                        note/.style={font=\footnotesize, align=center},
+                    ]
+
+                    % Application layer: knows the business
+                    \draw[thick, draw=black!70, fill=blue!8, rounded corners=3pt] (0,4.15) rectangle (11.4,5.55);
+                    \node[anchor=north west, font=\normalsize\bfseries] at (0.1,5.5) {Order application};
+                    \node[role, text=blue!50!black] at (11.3,5.5)
+                    {business-aware:\\decides \textbf{which} updates are valid};
+                    \node[anchor=west, font=\small] at (0.2,4.5)
+                    {Business rule: \emph{may this customer buy this product?}};
+
+                    % Middleware layer: generic, reusable services
+                    \draw[very thick, draw=violet!60!black, fill=violet!6, rounded corners=3pt]
+                    (0,0.75) rectangle (11.4,3.1);
+                    \node[anchor=north west, font=\normalsize\bfseries, text=violet!60!black] at (0.1,3.05)
+                    {Middleware};
+                    \node[role, text=violet!60!black] at (11.3,3.05)
+                    {business-unaware:\\decides \textbf{how} to coordinate updates};
+                    \node[chip] (msgq) at (1.45,1.5) {\textbf{Messaging}\\store, route, deliver};
+                    \node[hot]  (tx)   at (4.28,1.5) {\textbf{Distributed\\transactions}};
+                    \node[chip] (ntf)  at (7.11,1.5) {\textbf{Notifications}\\inform on events};
+                    \node[chip] (wf)   at (9.94,1.5) {\textbf{Workflow /}\\\textbf{groupware}};
+
+                    \draw[msg] (4.28,4.15) -- (tx.north)
+                    node[pos=0.25, right, note] {place order (update stock + charge)};
+
+                    % Services touched by the transaction
+                    \node[comp] (inv) at (2.6,-0.7)  {Inventory service};
+                    \node[comp] (pay) at (5.96,-0.7) {Payment service};
+                    \draw[msg] (tx.south) -- (inv.north) node[midway, above left=-1pt, note] {reserve stock};
+                    \draw[msg] (tx.south) -- (pay.north) node[midway, above right=-1pt, note] {charge};
+                    \node[draw=violet!60!black, dashed, rounded corners=2pt, fill=violet!4,
+                        text width=3.3cm, align=left, font=\footnotesize, anchor=west,
+                    execute at begin node={\hyphenpenalty=10000}] at (7.75,-0.7)
+                    {\textbf{All or nothing:} both updates commit, or both are rolled back
+                    (e.g.\ payment fails $\Rightarrow$ stock is released).};
+
+                    % The key distinction
+                    % \node[font=\footnotesize] at (5.7,-2.3)
+                    % {$\underbrace{\text{How to coordinate updates}}_{\text{Middleware}}
+                    %     \;\neq\;
+                    % \underbrace{\text{Which updates are valid}}_{\text{Application logic}}$};
+                \end{tikzpicture}
+            \end{center}
+
+            \important{Order application: Business-aware.}
+
+            Imagine that a customer wants to purchase a smartphone for \euro{}500. The order application must determine whether the customer is allowed to purchase the product, whether the price is correct and whether the order satisfies the business rules.
+
+            \highspace
+            The \textbf{middleware cannot make these decisions} because it does not understand what a smartphone, customer or price represents. Once the application validates the order, it determines that two operations must be performed:
+\begin{lstlisting}[language=Python]
+inventory.reserve(product_id, quantity=1)
+payment.charge(customer_id, amount=500)
+\end{lstlisting}
+            These operations are executed by two different distributed services.
+
+            \highspace
+            \important{Middleware: Business-unaware.}
+
+            \textcolor{Red2}{\faIcon{exclamation-triangle}} Imagine executing these operations \textbf{without} transaction coordination. The inventory service successfully reserves the smartphone, but the payment service fails. We now have an \textbf{inconsistent situation}: \hl{a smartphone has been reserved for a customer who has not paid.} The application developer would need to implement mechanisms to handle this situation. However, this \textbf{problem} is not specific to e-commerce. It is a \textbf{generic distributed systems problem}.
+
+            \highspace
+            \textcolor{Green3}{\faIcon{check-circle}} Instead of manually implementing transaction coordination, the application could conceptually write:
+\begin{lstlisting}[language=Python]
+with middleware.transaction():
+    inventory.reserve(product_id, quantity=1)
+    payment.charge(customer_id, amount=500)
+\end{lstlisting}
+            The application specifies \textbf{which operations belong to the transaction}, while the middleware provides mechanisms to coordinate their execution and commit or abort the transaction.
+        \end{examplebox}
+
+    \item \important{Management Services.} \emph{How do we manage and maintain the distributed system?}
+
+        They are \textbf{reusable} middleware \textbf{functionalities} that \hl{help applications manage the operational complexity} of distributed systems.
+
+        While Special Application Services support the execution of application activities (e.g., coordinating a distributed transaction), \hl{Management Services address problems arising from the fact that components are distributed across multiple independent machines.}
+
+        In particular, we identify 3 fundamental Management Services:
+        \begin{itemize}
+            \item \textbf{Naming}: \emph{how can an application identify and locate a remote service without knowing its physical location?}
+
+                \begin{examplebox}[: Naming]
+                    \textcolor{Red2}{\faIcon{exclamation-triangle}} Consider our e-commerce application. The order service needs to communicate with the inventory service. Without a naming mechanism, the application might explicitly specify its network address:
+\begin{lstlisting}[language=Python]
+inventory = connect("192.168.1.20", 5000)
+\end{lstlisting}
+                    However, what happens if the inventory service moves to another machine with a different IP address? We would potentially need to update the configuration of every application that communicates with it.
+
+                    \highspace
+                    \textcolor{Green3}{\faIcon{check-circle}} Instead, middleware can provide a naming or discovery service:
+\begin{lstlisting}
+inventory = middleware.lookup("inventory-service")
+\end{lstlisting}
+                    The middleware resolves the logical name into the corresponding network address. The application knows \textbf{what service it needs}, but it does not necessarily need to know \textbf{where that service is located}. This contributes to \textbf{location transparency} (\autopageref{item:location-transparency}).
+                \end{examplebox}
+
+                \newpage
+
+            \item \textbf{Security}: \emph{how can distributed components communicate securely and prevent unauthorized access?}
+
+                \begin{examplebox}[: Security]
+                    Imagine that the order application wants to invoke the payment service. The payment service must ensure that the request comes from an authenticated and authorized component.
+
+                    \highspace
+                    Instead of independently implementing security mechanisms in every application, middleware can provide reusable mechanisms for:
+                    \begin{itemize}
+                        \item \textbf{Authentication}: Who is making the request?
+                        \item \textbf{Authorization}: Is this entity allowed to perform this operation?
+                        \item \textbf{Confidentiality}: Can unauthorized entities read the communication?
+                        \item \textbf{Integrity}: Has the message been modified during transmission?
+                    \end{itemize}
+                \end{examplebox}
+
+                Again, the \textbf{middleware is business-unaware}. It provides mechanisms to enforce security policies, while the application or system administrator defines the relevant permissions.
+
+            \item \textbf{Failure handling}: \emph{what happens when a distributed component becomes unavailable?}
+
+                \begin{examplebox}[: Failure handling]
+                    Suppose that the inventory service is replicated across 3 machines. The order application sends a request to the first replica, but that machine crashes.
+
+                    \highspace
+                    \textcolor{Red2}{\faIcon{exclamation-triangle}} Without middleware support, the application may need to implement its own timeout, failure detection, replica selection and retry mechanisms.
+
+                    \highspace
+                    \textcolor{Green3}{\faIcon{check-circle}} Instead, middleware can provide reusable mechanisms to support these activities. This contributes to \textbf{failure transparency}, some failures can be hidden from the application.
+                \end{examplebox}
+        \end{itemize}
+\end{enumerate}
+\autoref{fig:middleware-management-services} on the following page illustrates how middleware provides naming, security, and failure-handling mechanisms in a distributed system.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{middleware-management-services}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            >={Stealth[length=2mm]},
+            panel/.style={draw=violet!60!black, thick, rounded corners=3pt, fill=violet!4},
+            title/.style={anchor=north west, font=\small\bfseries, text=violet!60!black},
+            comp/.style={draw=black!70, thick, rounded corners=2pt, fill=blue!8,
+            minimum width=1.5cm, minimum height=0.55cm, font=\footnotesize, align=center},
+            mwnode/.style={comp, fill=violet!15, draw=violet!60!black,
+            execute at begin node={\hyphenpenalty=10000}},
+            msg/.style={->, thick},
+            note/.style={font=\scriptsize, align=center},
+        ]
+
+        % Naming / discovery
+        \draw[panel] (0,0) rectangle (11.4,3.7);
+        \node[title] at (0.1,3.65) {Naming / discovery};
+        \node[anchor=north east, font=\scriptsize\itshape, text=violet!60!black, align=right]
+        at (11.3,3.65) {same logical name even if the service moves\\$\Rightarrow$ location transparency};
+
+        \node[comp] (cli) at (1.3,2.0) {Client\\[1pt]\scriptsize\ttfamily authentication-\\[-2pt]\scriptsize\ttfamily service};
+        \node[mwnode, text width=3.0cm] (ns) at (5.75,2.0)
+        {\textbf{Naming service}\\[2pt]
+            \scriptsize\ttfamily authentication-service\\
+        \scriptsize$\mapsto$ \ttfamily 10.0.1.7:8443};
+        \node[comp, dashed, draw=black!40, fill=gray!8, text=black!50] (old) at (9.7,2.3)
+        {Machine X\\\scriptsize(old location)};
+        \node[font=\Large, red!60!black] at (old.north east) {$\times$};
+        \node[comp] (new) at (9.7,0.7) {Machine Y\\\scriptsize auth service\\\scriptsize\ttfamily 10.0.1.7};
+        \draw[->, dashed, black!40] (old.south) -- (new.north) node[midway, right, note, text=black!50] {moved};
+
+        \draw[msg] ($(cli.east)+(0,0.3)$) -- ($(ns.west)+(0,0.3)$)
+        node[midway, above, note] {1.\ resolve};
+        \draw[msg] ($(ns.west)+(0,-0.3)$) -- ($(cli.east)+(0,-0.3)$)
+        node[midway, below, note] {2.\ endpoint};
+        \draw[msg] (cli.south) |- (new.west)
+        node[pos=0.75, above, note] {3.\ connect};
+        \draw[->, dashed, violet!60!black] (new.north west) -- (ns.south east)
+        node[midway, below left=-2pt, note, text=violet!60!black] {0.\ register};
+
+        % Security: checks on the way to the service, over a protected channel
+        \draw[panel] (0,-4.6) rectangle (5.55,-0.3);
+        \node[title] at (0.1,-0.35) {Security};
+        \node[comp, minimum width=2.71cm] (sc) at (1.6,-1.15) {Client};
+        \node[mwnode, text width=2.5cm, font=\scriptsize] (au) at (1.6,-2.1)
+        {\textbf{1.\ Authentication}\\who are you?};
+        \node[mwnode, text width=2.5cm, font=\scriptsize] (az) at (1.6,-3.15)
+        {\textbf{2.\ Authorization}\\may you do this?};
+        \node[comp, minimum width=2.71cm] (ss) at (1.6,-4.1) {Service};
+        \draw[msg] (sc) -- (au);
+        \draw[msg] (au) -- (az);
+        \draw[msg] (az) -- (ss);
+        % the whole exchange travels over a protected channel (bracket broken by the padlock)
+        \draw[very thick, green!40!black] (3.1,-1.15) -- (3.25,-1.15) -- (3.25,-2.2);
+        \draw[very thick, green!40!black] (3.25,-2.95) -- (3.25,-4.1) -- (3.1,-4.1);
+        \begin{scope}[shift={(3.25,-2.625)}] % padlock icon
+            \draw[thick, fill=white] (-0.15,0.06) arc (180:0:0.15 and 0.17);
+            \draw[thick, fill=yellow!60!orange] (-0.21,-0.17) rectangle (0.21,0.09);
+        \end{scope}
+        \node[note, align=left, anchor=west, text=green!40!black] at (3.5,-2.625)
+        {\textbf{3.\ Protected}\\\textbf{channel}\\(e.g.\ TLS):\\nobody can\\read or alter\\the data};
+
+        % Failure handling: detect, report, fail over
+        \draw[panel] (5.85,-4.6) rectangle (11.4,-0.3);
+        \node[title] at (5.95,-0.35) {Failure handling};
+        \node[comp, minimum width=1.3cm] (fc) at (8.6,-1.15) {Client};
+        \node[mwnode] (fd) at (8.6,-2.55) {Failure detector};
+        \node[comp, minimum width=1.4cm, draw=red!60!black, fill=red!8] (r1) at (6.95,-4.15)
+        {Replica 1 {\color{red!60!black}$\times$}};
+        \node[comp, minimum width=1.4cm] (r2) at (10.45,-4.15) {Replica 2};
+        % heartbeats
+        \draw[->, thick, dashed, black!35] ($(r1.north)+(0.4,0)$) -- (fd.south west)
+        node[pos=0.3, right, note, text=red!60!black] {no\\heartbeat};
+        \draw[->, thick, dashed, green!40!black] ($(r2.north)+(-0.4,0)$) -- (fd.south east)
+        node[pos=0.7, left, note] {heartbeat};
+        % report and fail over
+        \draw[->, thick, violet!60!black] (fd) -- (fc)
+        node[midway, right, note, text=violet!60!black] {report failure};
+        \draw[->, thick, dashed, red!60!black] (fc.west) -| (r1.north)
+        node[pos=0.75, left, note, align=right] {before};
+        \draw[->, very thick, green!40!black] (fc.east) -| (r2.north)
+        node[pos=0.75, right, note, align=left] {after\\fail\\over};
+    \end{tikzpicture}
+    \caption{Management services provided by middleware: naming and discovery, security, and failure handling.}
+    \label{fig:middleware-management-services}
+\end{figure}
+
+\begin{examplebox}[: Real-World Middleware Technologies]
+    Some examples of middleware:
+    \begin{itemize}
+        \item \textbf{gRPC}: remote procedure calls.
+        \item \textbf{MPI}: message passing between processes, especially in parallel computing.
+        \item \textbf{Apache Kafka}: distributed event streaming and messaging.
+        \item \textbf{CORBA}: distributed object interaction.
+    \end{itemize}
+    These technologies solve different problems, but they share the principle of \hl{providing reusable abstractions above lower-level networking facilities.}
+
+    \highspace
+    MPI, for example, is a specialized form of communication middleware. It offers operations such as \texttt{MPI\_Send}, \texttt{MPI\_Recv}, and collective communication primitives instead of requiring developers to build their own network communication protocols.
+
+    \highspace
+    Note: middleware does not necessarily need to be a separate server. It might be \hl{implemented as libraries inside application processes}, as external infrastructure such as message brokers, or as a combination of both.
+\end{examplebox}
+
+\highspace
+\begin{takeawaysbox}
+    Network Operating Systems provide basic communication facilities (i.e., moving bytes), while middleware provides higher-level reusable abstractions (i.e., moving objects, messages, or events).
+
+    \highspace
+    \textbf{Middleware provides three broad families of services}:
+    \begin{enumerate}
+        \item \textbf{Communication and Coordination}: exchanging messages and coordinating components (e.g., RPC, message queues, distributed locks).
+        \item \textbf{Special application services}: transactions, messaging, notifications, workflows.
+        \item \textbf{Management services}: naming, security, failure handling.
+    \end{enumerate}
+    Its main \textbf{advantage} is \hl{reducing the complexity of developing distributed applications} by providing \hl{common, platform-independent abstractions and reusable services.}
+
+    In general, middleware simplifies the development of distributed applications, but does \textbf{not eliminate the fundamental challenges of distribution}.
+
+    \begin{center}
+        \tikzsetnextfilename{middleware-key-takeaways}
+        \tikzwidth{\textwidth}
+        \begin{tikzpicture}[
+                font=\normalsize,
+                >={Stealth[length=2mm]},
+                box/.style={draw=#1, thick, rounded corners=3pt, fill=#1!5},
+                title/.style={anchor=north west, font=\normalsize\bfseries},
+                lay/.style={draw=black!60, rounded corners=1pt, minimum width=3.7cm,
+                minimum height=0.5cm, font=\footnotesize, inner sep=1pt},
+                txt/.style={anchor=north west, font=\footnotesize, text width=#1, align=left, inner sep=1pt,
+                execute at begin node={\hyphenpenalty=10000}},
+                chip/.style={draw=violet!60!black, fill=white, rounded corners=2pt, text width=3.3cm,
+                    minimum height=1.5cm, align=center, font=\footnotesize,
+                execute at begin node={\hyphenpenalty=10000}},
+            ]
+
+            % 1. Network OS-based vs. middleware-based
+            % --- Network OS-based
+            \draw[box=green!40!black] (0,3.55) rectangle (5.1,7.6);
+            \node[title, text=green!40!black] at (0.1,7.55) {Network OS-based};
+            \node[anchor=north west, font=\footnotesize\itshape] at (0.1,7.1)
+            {$\Rightarrow$ basic communication facilities};
+            \node[lay, fill=blue!8]   (a1) at (2.55,6.1) {App + communication code};
+            \node[lay, fill=green!12, below=1pt of a1] (a2) {Network OS};
+            \node[txt=4.85cm] at (0.12,4.85)
+            {$-$ raw sockets, bytes, TCP/UDP\\
+                $-$ same logic rewritten by every app\\
+            $-$ app handles platform differences};
+
+            % --- Middleware-based
+            \draw[box=violet!60!black] (6.3,3.55) rectangle (11.4,7.6);
+            \node[title, text=violet!60!black] at (6.4,7.55) {Middleware-based};
+            \node[anchor=north west, font=\footnotesize\itshape] at (6.4,7.1)
+            {$\Rightarrow$ higher-level reusable abstractions};
+            \node[lay, fill=blue!8]    (b1) at (8.85,6.35) {App (business logic only)};
+            \node[lay, fill=violet!15, draw=violet!60!black, below=1pt of b1] (b2) {Middleware};
+            \node[lay, fill=green!12,  below=1pt of b2] (b3) {Network OS};
+            \node[txt=4.85cm] at (6.42,4.85)
+            {$+$ common, well-defined API\\
+                $+$ reusable services, written once\\
+            $+$ platform differences partly hidden};
+
+            \draw[->, very thick, violet!60!black] (5.15,5.6) -- (6.25,5.6)
+            node[midway, above, font=\footnotesize, align=center] {factor\\out}
+            node[midway, below, font=\footnotesize, align=center] {common\\code};
+
+            % 2. The three families of middleware services
+            \draw[box=violet!60!black] (0,-0.3) rectangle (11.4,3.3);
+            \node[title, text=violet!60!black] at (0.1,3.25) {Three families of middleware services};
+            \node[anchor=north west, font=\footnotesize\itshape, text=violet!60!black] at (0.1,2.8)
+            {business-unaware: they decide \textbf{how}, not \textbf{which}};
+            \node[chip] at (1.9,1.55)
+            {\textbf{1.\ Communication \&}\\\textbf{coordination}\\sync/async, locks,\\
+            point-to-point/multicast};
+            \node[chip] at (5.7,1.55)
+            {\textbf{2.\ Special application}\\\textbf{services}\\transactions, messaging,
+            notifications, workflows};
+            \node[chip] at (9.5,1.55)
+            {\textbf{3.\ Management}\\\textbf{services}\\naming, security,\\failure handling};
+            \node[font=\footnotesize, align=center] at (5.7,0.2)
+            {\textbf{Examples:} gRPC (RPC) $\cdot$ MPI (message passing) $\cdot$\\
+            Kafka (event streaming) $\cdot$ CORBA (distributed objects)};
+
+            % 3. What to keep in mind
+            \draw[box=orange!70!black] (0,-2.25) rectangle (11.4,-0.55);
+            \node[title, text=orange!70!black] at (0.1,-0.6) {! Not a silver bullet};
+            \node[txt=11.0cm] at (0.15,-1.1)
+            {Middleware simplifies the development of distributed applications, but it does
+                \emph{not} remove the challenges of distribution: network latency, partial
+            failures and inconsistent states remain.};
+        \end{tikzpicture}
+    \end{center}
+    In summary, a network OS offers only basic communication facilities, while middleware factors the common logic into higher-level reusable abstractions. Its services fall into three business-unaware families. Middleware simplifies distribution without eliminating its challenges.
+\end{takeawaysbox}

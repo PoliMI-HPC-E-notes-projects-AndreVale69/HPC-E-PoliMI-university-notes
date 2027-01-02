@@ -3,6 +3,8 @@
 <h2>Table of Contents</h2>
 
 - [v0.8.0](#v080)
+- [v0.7.2](#v072)
+- [v0.7.1](#v071)
 - [v0.7.0](#v070)
 - [v0.6.0](#v060)
 - [v0.5.0](#v050)
@@ -32,6 +34,20 @@
     - add `Backpropagation Through Max Pooling`
 
 --------------------
+
+### v0.7.2
+
+- correct the typo in the image-based interpretation of linear classifiers (PR [#22](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/pull/22), closes [#15](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/issues/15)).
+- format the LaTeX sources, without changes in the PDF.
+- regenerate the PDF with the correction.
+- **First contribution:** thank you [@Song-d-s](https://github.com/Song-d-s) for your first contribution in [#22](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/pull/22)!
+
+--------------------
+
+### v0.7.1
+
+- Update the 2025 challenge links and QR codes.
+- Add the 2026/2027 galaxy morphology classification project.
 
 ### v0.7.0
 

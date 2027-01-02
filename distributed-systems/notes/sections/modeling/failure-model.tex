@@ -1,0 +1,839 @@
+\subsection{Failure Model}\label{sec:modeling--failure-model}
+
+The interaction model describes the \textbf{timing} of a distributed system. We now need a second set of assumptions: \textbf{\emph{what can go wrong?}} Imagine that a client sends a request to a server and does not receive a reply. The server may have crashed, the request may have been lost, the reply may have been lost, or everything may be working, just slowly. \hl{These situations are very different, but \textbf{from the client's point of view} they look exactly the same: \textbf{silence}.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-four-causes-of-silence}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            life/.style={thick, black!50},
+            msg/.style={->, thick, violet!65!black},
+            lab/.style={midway, above, sloped, inner sep=1.5pt, font=\scriptsize},
+            wait/.style={line width=3pt, orange!55},
+            fate/.style={font=\footnotesize, align=center}
+        ]
+        % common part: what the client does and observes is the same in every panel
+        \foreach \i/\t in {0/Server crashed, 1/Request lost, 2/Reply lost, 3/Slow reply} {
+            \begin{scope}[xshift=\i*2.85cm]
+                \draw[panel] (0,0) rectangle (2.7,5.2);
+                \node[font=\footnotesize\bfseries] at (1.35,4.9) {\t};
+                \node[font=\footnotesize] at (.5,4.45) {Client};
+                \node[font=\footnotesize] at (2.15,4.45) {Server};
+                \draw[life] (.5,4.2) -- (.5,1.05);
+                \draw[wait] (.5,3.95) -- (.5,1.8);
+                \draw[black!25] (.15,.85) -- (2.55,.85);
+            \end{scope}
+        }
+        % the timeout expires at the same instant in every panel
+        \draw[dashed, thick, orange!80!black] (-.1,1.8) -- (11.35,1.8);
+        \node[font=\footnotesize, text=orange!80!black, rotate=90, anchor=south] at (-.1,2.875) {client waits};
+        \node[font=\footnotesize, text=orange!80!black, anchor=east] at (-.1,1.8) {timeout};
+        % server crashed
+        \draw[life] (2.15,4.2) -- (2.15,3.75);
+        \draw[life, dotted, black!35] (2.15,3.75) -- (2.15,1.05);
+        \node[text=Red2] at (2.15,3.75) {\faIcon{times}};
+        \draw[msg] (.5,3.95) -- (2.15,3.2) node[lab, below] {request};
+        \node[fate] at (1.35,.43) {Request\\\textbf{not executed}};
+        % request lost
+        \draw[life] (5,4.2) -- (5,1.05);
+        \draw[msg] (3.35,3.95) -- (4.3,3.52) node[lab] {request};
+        \node[text=Red2] at (4.42,3.46) {\faIcon{times}};
+        \node[fate] at (4.2,.43) {Request\\\textbf{not executed}};
+        % reply lost
+        \draw[life] (7.85,4.2) -- (7.85,1.05);
+        \draw[msg] (6.2,3.95) -- (7.85,3.2) node[lab] {request};
+        \draw[msg] (7.85,2.9) -- (6.9,2.47) node[lab] {reply};
+        \node[text=Red2] at (6.78,2.41) {\faIcon{times}};
+        \node[fate, text=Green3!55!black] at (7.05,.43) {Request\\\textbf{executed}};
+        % slow reply
+        \draw[life] (10.7,4.2) -- (10.7,1.05);
+        \draw[msg] (9.05,3.95) -- (10.7,3.2) node[lab] {request};
+        \draw[msg] (10.7,2.9) -- (9.05,1.25) node[lab] {reply};
+        \node[fate, text=Green3!55!black] at (9.9,.43) {Request\\\textbf{executed}};
+    \end{tikzpicture}
+    \caption{\textbf{Four causes, one symptom.} When the timeout expires, the client has observed the same thing in all four cases: silence. It cannot even know whether its request was executed. In the last case, nothing has failed at all.}
+    \label{fig:modeling-four-causes-of-silence}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{What is a Failure Model?}}
+\end{flushleft}
+A \definition{Failure Model} \hl{defines the ways in which failures may occur}, in order to understand their effects. Both \textbf{processes} (\emph{which execute the steps of the algorithm}) and \textbf{communication channels} (\emph{which transmit the messages}) may \textbf{fail}.
+
+\highspace
+We distinguish \textbf{three classes of failures}: \hl{omission}, \hl{Byzantine} and \hl{timing}. The idea behind them is simple: \hl{something \emph{does not happen}, something \emph{wrong} happens, or something happens \emph{too late}.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-failure-classes}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            axis/.style={->, thick, black!50},
+            val/.style={draw=#1, fill=#1!15, thick, rounded corners=2pt, minimum width=.95cm, minimum height=.5cm, font=\footnotesize},
+            lab/.style={font=\footnotesize, anchor=west, text=black!75}
+        ]
+        \fill[green!10] (2.6,-.45) rectangle (6,3.95);
+        \draw[dashed, thick, orange!80!black] (6,-.45) -- (6,3.95);
+        \node[font=\footnotesize, text=orange!80!black] at (6,4.15) {deadline};
+        \foreach \y/\t/\d in {
+            3.4/Correct/{right value, in time},
+            2.3/Omission/{nothing arrives},
+            1.2/Byzantine/{wrong value (or anything else)},
+            .1/Timing/{right value, but too late}
+        }{
+            \node[anchor=east, font=\bfseries] at (2.3,\y) {\t};
+            \draw[axis] (2.6,\y) -- (8.6,\y);
+            \node[lab] at (8.75,\y) {\d};
+        }
+        \node[val=Green3!80!black] at (4.3,3.4) {$20$};
+        \node[draw=black!45, dashed, thick, rounded corners=2pt, fill=white, minimum width=.95cm, minimum height=.5cm] at (4.3,2.3) {};
+        \node[val=Red2] at (4.3,1.2) {$80$};
+        \node[val=orange!80!black] at (7.3,.1) {$20$};
+    \end{tikzpicture}
+    \caption{\textbf{The three classes of failures.} A process should send the value $20$ before the deadline.}
+    \label{fig:modeling-failure-classes}
+\end{figure}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{times-circle} \textbf{Omission Failures}}
+\end{flushleft}
+An \definition{Omission Failure} occurs when a process or a channel \hl{fails to perform an action that it is supposed to perform.}
+\begin{enumerate}
+    \item \definition{Process Omission Failures}. The \textbf{process stops} and does not execute any further step. There are \hl{two cases,} and the only difference is \textbf{what the others know}:
+        \begin{itemize}
+            \item \definition{Crash}: the other processes \textbf{cannot be certain} that it has stopped.
+            \item \definition{Fail-Stop}: the other processes can \textbf{detect with certainty} that it has stopped.
+        \end{itemize}
+
+        \begin{figure}[H]
+            \centering
+            \tikzsetnextfilename{modeling-crash-vs-fail-stop}
+            \tikzwidth{\linewidth}
+            \begin{tikzpicture}[
+                    font=\small, >={Stealth[length=2mm]},
+                    panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+                    line/.style={thick, black!55},
+                    note/.style={font=\footnotesize, align=center}
+                ]
+                \foreach \i/\t in {0/Crash, 1/Fail-Stop} {
+                    \begin{scope}[xshift=\i*5.8cm]
+                        \draw[panel] (0,0) rectangle (5.5,3.6);
+                        \node[font=\bfseries] at (2.75,3.26) {\t};
+                        \node at (.4,2.4) {$P$};
+                        \node at (.4,1.2) {$Q$};
+                        \draw[line] (.8,2.4) -- (2.2,2.4);
+                        \draw[line, ->] (.8,1.2) -- (5.2,1.2);
+                        \node[text=Red2, font=\large] at (2.2,2.4) {\faIcon{times}};
+                        \node[note, text=Red2, anchor=west] at (2.45,2.4) {stops};
+                    \end{scope}
+                }
+                \node[note, text=orange!80!black] at (3.4,.65) {\emph{Has $P$ stopped, or is it slow?}};
+                \draw[->, thick, dashed, Green3!65!black] (8.1,2.25) -- (8.9,1.25) node[midway, right=2pt, font=\footnotesize] {reliable detection};
+                \node[note, text=Green3!55!black] at (9.4,.65) {\emph{$P$ has certainly stopped.}};
+            \end{tikzpicture}
+            \caption{\textbf{Crash vs Fail-Stop.} The process stops in the same way. The difference is whether the other processes can be sure of it.}
+            \label{fig:modeling-crash-vs-fail-stop}
+        \end{figure}
+
+    \item \definition{Channel Omission Failures}. A \textbf{message is lost}. To travel from one process to another, a message passes through an outgoing buffer, the channel and an incoming buffer, so it can be lost at \textbf{three different points}:
+        \begin{itemize}
+            \item \definition{Send Omission}: between the sending process and its outgoing buffer.
+            \item \definition{Channel Omission}: between the two buffers.
+            \item \definition{Receive Omission}: between the incoming buffer and the receiving process.
+        \end{itemize}
+
+        \begin{figure}[H]
+            \centering
+            \tikzsetnextfilename{modeling-communication-omission-failures}
+            \tikzwidth{\linewidth}
+            \begin{tikzpicture}[
+                    font=\small, >={Stealth[length=2mm]},
+                    panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+                    p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=1.45cm, minimum height=.85cm, align=center, font=\footnotesize},
+                    b/.style={draw=Green3!70!black, fill=green!8, thick, minimum width=1.45cm, minimum height=.85cm, align=center, font=\footnotesize},
+                    guide/.style={thin, black!25},
+                    done/.style={very thick, violet!65!black},
+                    miss/.style={->, thick, dashed, black!35},
+                    fail/.style={font=\footnotesize\bfseries, text=Red2, align=left, anchor=west}
+                ]
+                % the two machines and the channel between them
+                \draw[panel] (2,0) rectangle (5.7,3.75);
+                \draw[panel] (7.9,0) rectangle (11.6,3.75);
+                \node[font=\bfseries] at (3.85,3.48) {Sender};
+                \node[font=\bfseries] at (9.75,3.48) {Receiver};
+                \node[text=violet!65!black] at (6.8,2.77) {Channel};
+                % the four places that a message goes through
+                \foreach \x/\s/\l in {2.95/p/Process, 4.75/b/{Outgoing\\buffer}, 8.85/b/{Incoming\\buffer}, 10.65/p/Process} {
+                    \draw[guide] (\x,2.35) -- (\x,.15);
+                    \node[\s] at (\x,2.77) {\l};
+                }
+                % one lane for each failure: \x is the point where the message is lost
+                \foreach \y/\x/\l in {1.9/3.85/{Send}, 1.14/6.8/{Channel}, .38/9.75/{Receive}} {
+                    \node[fail] at (0,\y) {\l};
+                    \draw[done] (2.95,\y) -- (\x,\y);
+                    \draw[miss] (\x,\y) -- (10.65,\y);
+                    \foreach \d in {2.95, 4.75, 8.85} {
+                        \ifdim\d pt<\x pt \fill[violet!65!black] (\d,\y) circle (2.2pt); \fi
+                    }
+                    \node[text=Red2, font=\Large] at (\x,\y) {\faIcon{times}};
+                }
+            \end{tikzpicture}
+            \caption{\textbf{Channel omission failures.} Each row is a different failure, but the receiving process always sees the same thing: no message.}
+            \label{fig:modeling-communication-omission-failures}
+        \end{figure}
+\end{enumerate}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{random} \textbf{Byzantine (Arbitrary) Failures}}
+\end{flushleft}
+A \definition{Byzantine Failure} (or \definition{Arbitrary Failure}) occurs when \hl{a component can behave in any way}, \textbf{without respecting its specification}:
+\begin{itemize}
+    \item A \textbf{process} may \emph{omit} some \emph{steps}, add \emph{unintended ones}, or return \emph{wrong results}.
+    \item A \textbf{channel} may \emph{corrupt} the content of a \emph{message}, \emph{deliver messages} that were \emph{never sent}, or \emph{deliver} the \emph{same message more than once}.
+\end{itemize}
+This is the \hl{\textbf{worst} class of failures, because we cannot exclude any behavior} (omissions are just a special case). A Byzantine component is not necessarily \emph{malicious}, a software bug or a corrupted memory is enough.
+
+\begin{examplebox}[: A Sensor that Lies]
+    Three processes read the same temperature from a sensor. The real value is $20$.
+    \begin{center}
+        \tikzsetnextfilename{modeling-byzantine-sensor}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+                sens/.style={thick, rounded corners=2pt, minimum width=1.5cm, minimum height=.65cm},
+                p/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=.9cm, minimum height=.6cm},
+                a/.style={->, thick, violet!65!black},
+                v/.style={midway, fill=black!2, inner sep=1.5pt, font=\footnotesize},
+                note/.style={font=\footnotesize, align=center, text=black!70}
+            ]
+            \foreach \i/\t in {0/Crash, 1/Byzantine} {
+                \begin{scope}[xshift=\i*5.8cm]
+                    \draw[panel] (0,0) rectangle (5.5,4.2);
+                    \node[font=\bfseries] at (2.75,3.86) {\t};
+                    \foreach \x/\n in {.95/1, 2.75/2, 4.55/3} \node[p] (p\i\n) at (\x,1.5) {$P_\n$};
+                \end{scope}
+            }
+            \node[sens, draw=black!45, fill=black!5, dashed, text=black!45] (s0) at (2.75,3.05) {Sensor};
+            \foreach \n in {1,2,3} \draw[a, dashed, black!40] (s0) -- (p0\n) node[v, text=Red2] {\faIcon{times}};
+            \node[note] at (2.75,.6) {Nobody receives a value:\\the problem is visible.};
+            \node[sens, draw=Red2, fill=Red2!12] (s1) at (8.55,3.05) {Sensor};
+            \foreach \n/\v/\c in {1/20/black, 2/80/Red2, 3/20/black} \draw[a] (s1) -- (p1\n) node[v, text=\c] {$\v$};
+            \node[note] at (8.55,.6) {Everybody receives a valid-looking\\value, but $P_2$ is wrong.};
+        \end{tikzpicture}
+    \end{center}
+    With a Byzantine failure, $P_2$ does not notice anything strange. If the processes compare their values, they discover a problem, but not \textbf{who} caused it. Is the sensor faulty, or is $P_2$ lying? This is why Byzantine failures are so difficult to tolerate.
+\end{examplebox}
+
+\highspace
+The term \emph{Byzantine Failure} comes from the \definition{Byzantine Generals Problem}, introduced by Leslie Lamport, Robert Shostak and Marshall Pease in 1982.
+
+\highspace
+The \definition{Byzantine Generals Problem} is a classical \textbf{distributed systems problem} that illustrates the \hl{difficulty of reaching consensus among distributed processes when some of them may behave arbitrarily, sending false or contradictory information.} The \textbf{goal} is to ensure that \hl{all non-faulty processes agree on a common decision despite the presence of faulty ones.}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Why Byzantine?}} Imagine several generals of the Byzantine Empire who must agree on a common decision: \emph{attack} or \emph{retreat}. However, some generals may be \textbf{traitors} and deliberately \textbf{communicate contradictory information} to the others.
+
+\newpage
+
+\highspace
+The loyal generals must reach an agreement despite receiving potentially false or contradictory information. The Byzantine Empire provides a fictional historical setting associated with political intrigue, betrayal and complicated relationships.\footnote{%
+    The term \emph{Byzantine} derives from the historical reputation of the Byzantine imperial court for complex bureaucracy, political rivalries, conspiracies and struggles for power. Lamport and his colleagues used the Byzantine generals as a metaphor for participants who cannot necessarily trust one another. However, this is a historical stereotype, not evidence that Byzantine generals were particularly disloyal compared with those of other empires.
+} It is not a reference to a specific historical battle.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-byzantine-generals}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            general/.style={thick, rounded corners=2pt, minimum width=1.75cm, minimum height=1.35cm, align=center, font=\footnotesize},
+            loyal/.style={general, draw=blue!60!black, fill=blue!8},
+            traitor/.style={general, draw=Red2, fill=Red2!12},
+            attack/.style={->, very thick, Green3!65!black},
+            retreat/.style={->, very thick, orange!80!black},
+            say/.style={midway, fill=black!2, inner sep=2pt, font=\footnotesize\itshape},
+            view/.style={draw=black!35, fill=white, rounded corners=2pt, minimum width=5.1cm, minimum height=1.75cm},
+            note/.style={font=\footnotesize, align=center}
+        ]
+        \foreach \i/\t in {0/The commander is the traitor, 1/Lieutenant 2 is the traitor} {
+            \begin{scope}[xshift=\i*5.8cm]
+                \draw[panel] (0,0) rectangle (5.5,8.6);
+                \node[font=\footnotesize\bfseries] at (2.75,8.25) {\t};
+                \node[loyal] (a\i) at (1.15,3.5) {{\Large\faIcon{user-shield}}\\[2pt]Lieutenant 1};
+                % what Lieutenant 1 receives: identical in both panels
+                \node[view] at (2.75,1.2) {};
+                \node[note, font=\footnotesize\bfseries] at (2.75,1.77) {What Lieutenant 1 hears};
+                \node[note, anchor=west] at (.4,1.27) {Commander: \textcolor{Green3!65!black}{\emph{``attack''}}};
+                \node[note, anchor=west] at (.4,.77) {Lieutenant 2: \textcolor{orange!80!black}{\emph{``the order is retreat''}}};
+            \end{scope}
+        }
+        % left: the commander sends contradictory orders
+        \node[traitor] (c0) at (2.75,7.1) {{\Large\faIcon{user-secret}}\\[2pt]Commander};
+        \node[loyal] (b0) at (4.35,3.5) {{\Large\faIcon{user-shield}}\\[2pt]Lieutenant 2};
+        \draw[attack] (c0) -- (a0) node[say] {attack};
+        \draw[retreat] (c0) -- (b0) node[say] {retreat};
+        % right: Lieutenant 2 lies about the order
+        \node[loyal] (c1) at (8.55,7.1) {{\Large\faIcon{user-shield}}\\[2pt]Commander};
+        \node[traitor] (b1) at (10.15,3.5) {{\Large\faIcon{user-secret}}\\[2pt]Lieutenant 2};
+        \draw[attack] (c1) -- (a1) node[say] {attack};
+        \draw[attack] (c1) -- (b1) node[say] {attack};
+        % the lieutenants tell each other which order they received
+        \foreach \i in {0,1} {
+            \draw[attack] ([yshift=1.5mm]a\i.east) -- ([yshift=1.5mm]b\i.west) node[midway, above=1pt, font=\footnotesize\itshape] {attack};
+            \draw[retreat] ([yshift=-1.5mm]b\i.west) -- ([yshift=-1.5mm]a\i.east) node[midway, below=1pt, font=\footnotesize\itshape] (m\i) {retreat};
+        }
+        \node[note, text=Red2, below=-1pt of m1] {(lie)};
+    \end{tikzpicture}
+    \caption{\textbf{The Byzantine Generals Problem.} The traitor (in red) sends false or contradictory messages to the loyal generals (in blue). The lieutenants tell each other which order they received. Lieutenant 1 hears the same messages in both cases, and cannot know who the traitor is, or which order to follow.}
+    \label{fig:modeling-byzantine-generals}
+\end{figure}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Why is it a failure model?}} In distributed systems, \textbf{generals} represent \textbf{processes} and \textbf{messengers} represent \textbf{communication channels}. A \textbf{Byzantine Failure} occurs when \textbf{a component exhibits arbitrary behavior}, potentially sending incorrect or contradictory information to different processes. Unlike a \emph{crash failure}, where a process simply stops functioning, a Byzantine process may continue operating while producing unreliable results.
+
+\highspace
+Importantly, Byzantine failures are \textbf{not necessarily malicious}. They can also result from software bugs, hardware faults or corrupted data.
+
+\newpage
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{clock} \textbf{Timing Failures}}
+\end{flushleft}
+A \definition{Timing Failure} occurs when \hl{one of the time limits defined for the system is violated}: a process step takes too long, a message arrives after the maximum delay, or a clock drifts more than allowed.
+
+\highspace
+\textcolor{Red2}{\faIcon{exclamation-triangle}} Timing failures \textbf{apply only to synchronous systems}. In an \hl{asynchronous system there are no limits, so there is nothing to violate} (e.g., a message that takes three hours is slow, but it is not a failure).
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{heartbeat} \textbf{Failure Detection in Pepperland}}
+\end{flushleft}
+Let us return to Pepperland (page \hqpageref{example:the-pepperland}). \emph{\textbf{How can a division discover that the other one has been attacked and defeated?}} The idea is to \hl{send a messenger \textbf{periodically}, saying ``\emph{I am still here}''.} In distributed systems, this message is called \definition{Heartbeat}. We still assume that the messengers are never captured.
+
+\highspace
+\textcolor{Green3}{\faIcon{check} \textbf{Synchronous Pepperland: easy.}} We know the maximum delay, so we know the \textbf{longest possible silence} between two heartbeats. If the silence lasts longer, the \hl{other division has certainly been defeated.}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{How long should we wait?}} Suppose that a heartbeat is sent every $H$ minutes, and that a messenger takes at most $d_{\max}$ minutes. In the \hl{worst case, a heartbeat arrives immediately, while the next one is sent $H$ minutes later and takes the maximum time.} Thus, the timeout is:
+\begin{equation*}
+    \text{timeout} = H + d_{\max}
+\end{equation*}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-heartbeat-timeout}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            axis/.style={->, thick, black!55},
+            msg/.style={->, thick, violet!65!black},
+            span/.style={<->, black!65},
+            lab/.style={font=\footnotesize}
+        ]
+        % common part: first heartbeat, waiting time and timeout are the same in both panels
+        \foreach \i/\t in {0/$D_1$ is alive (worst case), 1/$D_1$ is defeated} {
+            \begin{scope}[xshift=\i*5.9cm]
+                \draw[panel] (0,.1) rectangle (5.7,3.9);
+                \node[font=\footnotesize\bfseries] at (2.85,3.68) {\t};
+                \node at (.35,2.65) {$D_1$};
+                \node at (.35,1.35) {$D_2$};
+                \draw[axis] (.65,1.35) -- (5.5,1.35);
+                \draw[orange!55, line width=3pt] (.95,1.35) -- (4.55,1.35);
+                \draw[span] (.95,2.98) -- (2.65,2.98) node[midway, above=-1pt, lab] {$H$};
+                \draw[span] (2.65,2.98) -- (4.55,2.98) node[midway, above=-1pt, lab] {$d_{\max}$};
+                \draw[dashed, thick, orange!80!black] (4.55,3.1) -- (4.55,.8);
+                \node[lab, text=orange!80!black] at (4.95,3.28) {timeout};
+                \node[lab, text=orange!80!black] at (2.75,1) {$D_2$ waits $H + d_{\max}$};
+                \draw[msg] (.95,2.65) -- (.95,1.4) node[midway, right=-1pt, lab] {immediate};
+            \end{scope}
+        }
+        % left: the second heartbeat is as slow as possible
+        \draw[axis] (.65,2.65) -- (5.5,2.65);
+        \draw[msg] (2.65,2.65) -- (4.52,1.4) node[midway, above, sloped, inner sep=1.5pt, lab] {slowest};
+        \node[lab, text=Green3!55!black] at (2.85,.4) {Heartbeat just in time: \emph{$D_1$ is alive.}};
+        % right: the second heartbeat is never sent
+        \draw[thick, black!55] (6.55,2.65) -- (8,2.65);
+        \node[text=Red2, font=\large] at (8,2.65) {\faIcon{times}};
+        \node[lab, text=Red2, anchor=west] at (8.2,2.65) {defeated};
+        \node[lab, black!60] at (9.35,1.9) {no heartbeat};
+        \node[lab, text=Red2] at (8.75,.4) {Silence: \emph{$D_1$ is certainly defeated.}};
+    \end{tikzpicture}
+    \caption{\textbf{Choosing the timeout in a synchronous system.} $H$ is the time between the sending of two heartbeats. If $D_1$ is alive, the next heartbeat always arrives within $H+d_{\max}$. After that, silence is a proof.}
+    \label{fig:modeling-heartbeat-timeout}
+\end{figure}
+
+\newpage
+
+\noindent
+\textcolor{Red2}{\faIcon{times} \textbf{Asynchronous Pepperland: impossible.}} There is no maximum delay, so no timeout is long enough. We \textbf{cannot distinguish} whether:
+\begin{itemize}
+    \item The \textbf{other division} has been \textbf{defeated};
+    \item Or the \textbf{messenger} is just \textbf{very slow}.
+\end{itemize}
+This situation is called \definition{Indistinguishability}: \hl{two different executions produce exactly the same observations, so a process cannot tell them apart.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-failure-detection-indistinguishability}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            axis/.style={->, thick, black!55},
+            msg/.style={->, thick, violet!65!black},
+            view/.style={draw=black!35, fill=white, rounded corners=2pt, minimum width=5.3cm, minimum height=1.05cm, align=center, font=\footnotesize},
+            lab/.style={font=\footnotesize}
+        ]
+        % common part: everything that Q can observe is the same in both panels
+        \foreach \i/\t in {0/Execution A: $P$ crashes, 1/Execution B: the message is slow} {
+            \begin{scope}[xshift=\i*5.9cm]
+                \draw[panel] (0,0) rectangle (5.7,4.6);
+                \node[font=\footnotesize\bfseries] at (2.85,4.33) {\t};
+                \node at (.35,3.35) {$P$};
+                \node at (.35,2.05) {$Q$};
+                \draw[axis] (.65,2.05) -- (5.5,2.05);
+                \draw[orange!55, line width=3pt] (1.4,2.05) -- (3.9,2.05);
+                \draw[dashed, thick, orange!80!black] (3.9,3.7) -- (3.9,1.55);
+                \node[lab, text=orange!80!black] at (3.9,3.88) {timeout};
+                \draw[msg] (.95,3.35) -- (1.4,2.1) node[midway, right, lab] {heartbeat};
+                \node[lab, text=orange!80!black] at (2.65,1.72) {silence};
+                \node[view] at (2.85,.7) {\textbf{What $Q$ observes at the timeout}\\one heartbeat, then silence};
+            \end{scope}
+        }
+        % left: the second heartbeat is never sent
+        \draw[thick, black!55] (.65,3.35) -- (2.2,3.35);
+        \node[text=Red2, font=\large] at (2.2,3.35) {\faIcon{times}};
+        \node[lab, text=Red2, anchor=west] at (2.4,3.35) {crash};
+        % right: the second heartbeat arrives after the timeout
+        \draw[axis] (6.55,3.35) -- (11.4,3.35);
+        \draw[msg] (8.7,3.35) -- (10.9,2.1);
+        \node[lab, text=violet!65!black, anchor=west] at (10.15,2.9) {too slow};
+    \end{tikzpicture}
+    \caption{\textbf{Indistinguishability in an asynchronous system.} When the timeout expires, $Q$ has observed exactly the same things in both executions. Therefore, it cannot conclude that $P$ has crashed.}
+    \label{fig:modeling-failure-detection-indistinguishability}
+\end{figure}
+
+\noindent
+Real systems use timeouts anyway, but a \hl{timeout gives only a \textbf{suspicion}, not a certainty.} For this reason, a \hl{well-designed algorithm must remain correct even when the suspicion is wrong.}
+
+\newpage
+
+\begin{flushleft}
+    \hqlabel{def:two-generals-problem}{\textcolor{Green3}{\faIcon{handshake} \textbf{Agreement in Failing Pepperland}}}
+\end{flushleft}
+Until now, the messengers always arrived. Suppose now that they \textbf{can be captured} by the enemy. \emph{\textbf{Can the two generals still agree on whether to charge or surrender?}} This is known as the \definition{Two Generals Problem}.
+
+\highspace
+The first idea is to use \textbf{acknowledgments}. General 1 sends \dquotes{charge!}, but does not know whether the message arrived, so General 2 replies with an acknowledgment. Now General 2 does not know whether the \emph{acknowledgment} arrived, so General 1 must acknowledge the acknowledgment, and so on. \hl{Whoever sends the last message never knows whether it was received.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-two-generals-acknowledgments}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            msg/.style={->, thick, violet!65!black},
+            lab/.style={midway, above, sloped, inner sep=1.5pt, font=\footnotesize},
+            doubt/.style={font=\footnotesize, text=orange!80!black},
+            sure/.style={font=\footnotesize, text=Green3!55!black}
+        ]
+        \node[font=\bfseries] at (0,.4) {General 1};
+        \node[font=\bfseries] at (5.4,.4) {General 2};
+        \foreach \x in {0,5.4} {
+            \draw[thick, black!50] (\x,.15) -- (\x,-3.05);
+            \draw[thick, dotted, black!50] (\x,-3.05) -- (\x,-3.35);
+        }
+        \draw[msg] (0,0) -- (5.4,-.45) node[lab] {\dquotes{charge!}};
+        \draw[msg] (5.4,-.85) -- (0,-1.3) node[lab] {\dquotes{received}};
+        \draw[msg] (0,-1.7) -- (5.4,-2.15) node[lab] {\dquotes{received your \emph{received}}};
+        \draw[msg] (5.4,-2.55) -- (0,-3) node[lab] {$\cdots$};
+        % each arrival removes the doubt of one general, each answer creates a new one
+        \foreach \y/\t in {0/Did \dquotes{charge!} arrive?, -1.7/Did my answer arrive?}
+        \node[doubt, anchor=east] at (-.15,\y) {\t\ \faIcon{question-circle}};
+        \foreach \y in {-.85,-2.55}
+        \node[doubt, anchor=west] at (5.55,\y) {\faIcon{question-circle}\ Did my answer arrive?};
+        \foreach \y in {-1.3,-3}
+        \node[sure, anchor=east] at (-.15,\y) {Yes, it arrived \faIcon{check-circle}};
+        \node[sure, anchor=west] at (5.55,-2.15) {\faIcon{check-circle}\ Yes, it arrived};
+    \end{tikzpicture}
+    \caption{\textbf{Acknowledgments do not remove the doubt, they only move it.} Each answer reassures one general, but leaves its sender uncertain.}
+    \label{fig:modeling-two-generals-acknowledgments}
+\end{figure}
+
+\highspace
+\begin{proofbox}[: Why is the Two Generals Problem unsolvable?]
+    We want to demonstrate that \hl{no communication protocol can guarantee that the two generals will attack together and never attack alone if messages can be lost.} We will prove it by contradiction.
+
+    \highspace
+    \textbf{Assume that a solution exists.} We assume the opposite of what we want to prove. Suppose someone has invented a perfect communication protocol that guarantees that either:
+    \begin{itemize}
+        \item Both generals charge.
+        \item Neither general charges.
+    \end{itemize}
+    It must never happen that only one general charges.
+
+    \highspace
+    \textbf{Consider the shortest successful communication.} Imagine that this protocol can successfully coordinate an attack using different numbers of delivered messages. Among all successful executions, we select the one with the \textbf{minimum number of delivered messages}. For simplicity, suppose this number is three.
+
+    \begin{center}
+        \tikzsetnextfilename{modeling-two-generals-scenario-a}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                panel/.style={draw=black!45, rounded corners=3pt, thick, fill=white},
+                line/.style={thick, black!50},
+                msg/.style={->, thick, violet!65!black},
+                lab/.style={midway, above, sloped, inner sep=1.5pt, font=\footnotesize},
+                res/.style={thick, rounded corners=2pt, minimum width=2.3cm, minimum height=.95cm, align=center, font=\footnotesize},
+                good/.style={res, draw=Green3!70!black, fill=green!10},
+                unknown/.style={res, draw=orange!80!black, fill=orange!12}
+            ]
+            \draw[panel] (0,0) rectangle (11.4,3.7);
+            \node[font=\bfseries] at (5.7,3.4) {Scenario A: three delivered messages};
+            % blue band: everything that General 1 sees
+            \fill[blue!12, rounded corners=2pt] (2.9,2.65) rectangle (3.5,.2);
+            \node[font=\footnotesize\bfseries] at (3.2,2.87) {General 1};
+            \node[font=\footnotesize\bfseries] at (8.2,2.87) {General 2};
+            \draw[line] (3.2,2.65) -- (3.2,.2);
+            \draw[line] (8.2,2.65) -- (8.2,.2);
+            \draw[msg] (3.2,2.45) -- (8.2,2.05) node[lab] {message 1};
+            \draw[msg] (8.2,1.75) -- (3.2,1.35) node[lab] {message 2};
+            \draw[msg] (3.2,1.05) -- (8.2,.65) node[lab] {message 3 (the last one)};
+            \node[good] at (1.4,1.4) {General 1\\\textbf{charges}};
+            \node[good] at (10,1.4) {General 2\\\textbf{charges}};
+        \end{tikzpicture}
+    \end{center}
+
+    By construction, \hl{there is no execution with fewer than three delivered messages in which both generals charge.}
+
+    \highspace
+    \textbf{What happens if the last message is lost?} Now consider exactly the same execution, except that the last message is lost.
+
+    \begin{center}
+        \tikzsetnextfilename{modeling-two-generals-scenario-b}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                panel/.style={draw=black!45, rounded corners=3pt, thick, fill=white},
+                line/.style={thick, black!50},
+                msg/.style={->, thick, violet!65!black},
+                lab/.style={midway, above, sloped, inner sep=1.5pt, font=\footnotesize},
+                res/.style={thick, rounded corners=2pt, minimum width=2.3cm, minimum height=.95cm, align=center, font=\footnotesize},
+                good/.style={res, draw=Green3!70!black, fill=green!10},
+                unknown/.style={res, draw=orange!80!black, fill=orange!12}
+            ]
+            \draw[panel] (0,0) rectangle (11.4,3.7);
+            \node[font=\bfseries] at (5.7,3.4) {Scenario B: the last message is lost};
+            % blue band: everything that General 1 sees
+            \fill[blue!12, rounded corners=2pt] (2.9,2.65) rectangle (3.5,.2);
+            \node[font=\footnotesize\bfseries] at (3.2,2.87) {General 1};
+            \node[font=\footnotesize\bfseries] at (8.2,2.87) {General 2};
+            \draw[line] (3.2,2.65) -- (3.2,.2);
+            \draw[line] (8.2,2.65) -- (8.2,.2);
+            \draw[msg] (3.2,2.45) -- (8.2,2.05) node[lab] {message 1};
+            \draw[msg] (8.2,1.75) -- (3.2,1.35) node[lab] {message 2};
+            \draw[msg, -] (3.2,1.05) -- (6.3,.8) node[lab] {message 3};
+            \node[text=Red2, font=\large] at (6.3,.8) {\faIcon{times}};
+            \node[font=\footnotesize, text=Red2, anchor=west] at (6.5,.8) {captured};
+            \node[good] at (1.4,1.4) {Same view as\\in A: \textbf{charges}};
+            \node[unknown] at (10,1.4) {Two messages\\only: \textbf{?}};
+        \end{tikzpicture}
+    \end{center}
+
+    Now put ourselves in the position of General 1. We sent the last message, but we have no way of knowing whether General 2 received it. \hl{From our perspective, scenarios A (previous) and B (this) are indistinguishable.} Therefore, since we decided to charge in scenario A, we must also decide to charge in scenario B.
+
+    \highspace
+    \textbf{Contradictions.} We know three things:
+    \begin{itemize}
+        \item General 1 charges. It cannot distinguish A from B.
+        \item General 2 cannot also charge. Otherwise, two delivered messages would be sufficient, contradicting our minimum of three.
+        \item General 1 charges alone. A consequence of the previous two facts.
+    \end{itemize}
+    But our initial hypothesis was that the protocol guarantees that no general ever charges alone! We have reached a contradiction. Therefore, our initial hypothesis is false. In general, \hl{the general who sends the last message cannot know with certainty whether the other general has received it.}
+\end{proofbox}
+
+\highspace
+The previous proof is the fundamental reason why the Two Generals Problem is unsolvable: \hl{unreliable communication prevents the generals from establishing the common knowledge necessary to guarantee a coordinated attack.}
+
+\highspace
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{vote-yea} \textbf{Distributed Consensus and the FLP Theorem}}
+\end{flushleft}
+The two generals must agree on a common decision. Many distributed problems have this form. The \definition{Consensus Problem} refers to the \hl{difficulty of achieving agreement among multiple processes} in a distributed system \hl{on a single common value when they initially propose different values.}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-consensus-commit-example}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            p/.style={circle, draw=blue!60!black, fill=blue!8, thick, minimum size=.8cm, inner sep=0pt},
+            val/.style={thick, rounded corners=2pt, minimum width=1.7cm, minimum height=.6cm, font=\footnotesize},
+            commit/.style={val, draw=Green3!70!black, fill=green!10},
+            abort/.style={val, draw=orange!80!black, fill=orange!12},
+            a/.style={->, thick, black!60},
+            msg/.style={<->, thick, violet!65!black},
+            head/.style={font=\footnotesize\bfseries}
+        ]
+        \node[head] at (1.95,3.75) {1. Each process proposes};
+        \node[head] at (6.35,3.75) {2. They exchange messages};
+        \node[head] at (10.55,3.75) {3. All decide};
+        \draw[draw=black!45, rounded corners=3pt, thick, fill=black!2] (4.5,.1) rectangle (8.2,3.4);
+        \node[font=\footnotesize, align=center] at (7.1,1.75) {Consensus\\algorithm};
+        \foreach \i/\y/\s in {1/2.9/commit, 2/1.75/abort, 3/.6/commit} {
+            \node[p] (p\i) at (.4,\y) {$P_\i$};
+            \node[\s] (v\i) at (2.35,\y) {\s};
+            \coordinate (m\i) at (5.5,\y);
+            \node[abort] (d\i) at (10.55,\y) {abort};
+            \draw[a] (p\i) -- (v\i);
+            \draw[a] (v\i) -- (4.45,\y);
+            \draw[a] (8.25,\y) -- (d\i);
+        }
+        \node[p] (q1) at (5.75,2.9) {$P_1$};
+        \node[p] (q2) at (5,1.75) {$P_2$};
+        \node[p] (q3) at (5.75,.6) {$P_3$};
+        \draw[msg] (q1) -- (q2);
+        \draw[msg] (q2) -- (q3);
+        \draw[msg] (q1) -- (q3);
+    \end{tikzpicture}
+    \caption{\textbf{Consensus on a distributed commit.} Three processes must commit the same operation, or abort it. $P_2$ cannot commit, so they all agree to abort: the operation is never executed only in part.}
+    \label{fig:modeling-consensus-commit-example}
+\end{figure}
+
+\noindent
+A correct \textbf{consensus algorithm must satisfy 3 properties}:
+\begin{enumerate}
+    \item \definition{Agreement}: no two correct processes decide different values.
+    \item \definition{Validity}: the decided value must have been proposed by some process.
+    \item \definition{Termination}: every correct process eventually decides.
+\end{enumerate}
+In 1985, Fischer, Lynch and Paterson demonstrated a famous impossibility result.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-consensus-properties}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=1.6mm]},
+            v/.style={circle, thick, minimum size=.56cm, inner sep=0pt, font=\footnotesize},
+            prop/.style={v, draw=blue!60!black, fill=blue!8},
+            good/.style={v, draw=Green3!70!black, fill=green!15},
+            bad/.style={v, draw=Red2, fill=Red2!15},
+            panel/.style={rounded corners=3pt, thick, fill=black!2},
+            note/.style={font=\footnotesize, align=center}
+        ]
+        \node[note, anchor=east] at (1.45,2.45) {proposed};
+        \node[note, anchor=east] at (1.45,1.4) {decided};
+        % the proposals are always the same: only the decisions change
+        \foreach \i/\t/\c/\n/\da/\sa/\db/\sb/\dc/\sc in {
+            0/Correct/Green3!70!black/{All the properties\\are satisfied}/1/good/1/good/1/good,
+            1/No agreement/Red2/{$P_3$ decides a\\different value}/1/good/1/good/0/bad,
+            2/No validity/Red2/{Nobody has\\proposed $7$}/7/bad/7/bad/7/bad,
+            3/No termination/Red2/{$P_3$ never\\decides}/1/good/1/good/?/bad%
+        } {
+            \begin{scope}[xshift=1.6cm+\i*2.6cm]
+                \draw[panel, draw=\c] (0,0) rectangle (2.45,3.8);
+                \node[font=\footnotesize\bfseries, text=\c] at (1.225,3.5) {\t};
+                \foreach \x/\k/\q in {.45/1/1, 1.225/2/0, 2/3/1} {
+                    \node[font=\footnotesize] at (\x,3) {$P_\k$};
+                    \node[prop] (q\k) at (\x,2.45) {$\q$};
+                }
+                \node[\sa] (r1) at (.45,1.4) {$\da$};
+                \node[\sb] (r2) at (1.225,1.4) {$\db$};
+                \node[\sc] (r3) at (2,1.4) {$\dc$};
+                \foreach \k in {1,2,3} \draw[->, thick, black!55] (q\k) -- (r\k);
+                \node[note] at (1.225,.55) {\n};
+            \end{scope}
+        }
+    \end{tikzpicture}
+    \caption{\textbf{The three properties of consensus.} No process crashes, and the proposals are always the same. Each red panel violates only one property.}
+    \label{fig:modeling-consensus-properties}
+\end{figure}
+
+\begin{remarkbox}[: FLP Impossibility Theorem]
+    In an \textbf{asynchronous} system in which \textbf{even a single process may crash}, no \textbf{deterministic} algorithm can always guarantee consensus, even if the channels are reliable.
+
+    \highspace
+    In another words, in a fully asynchronous system, \hl{even one possible process crash is enough to prevent any deterministic consensus algorithm from guaranteeing all three properties in every execution, even with reliable communication.} This is the statement of the \definition{FLP Impossibility Theorem}, where FLP stands for the surnames of its three authors:
+    \begin{itemize}
+        \item F, Michael J. Fischer
+        \item L, Nancy A. Lynch
+        \item P, Michael S. Paterson
+    \end{itemize}
+    It establishes \hl{under which conditions no deterministic consensus algorithm can guarantee a solution in every possible execution.}
+\end{remarkbox}
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{What is the intuition behind the FLP Impossibility Theorem?}} We already have all the elements. In an asynchronous system, we cannot distinguish a crashed process from a slow one. So, when a process does not answer, the others face a \textbf{dilemma}:
+\begin{itemize}
+    \item If they \textbf{wait}, and the process has really crashed, they wait forever (no \emph{termination}).
+    \item If they \textbf{decide without it}, and the process was only slow, it may have decided a different value (no \emph{agreement}).
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-flp-dilemma}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small,
+            choice/.style={draw=blue!60!black, fill=blue!8, thick, rounded corners=2pt, minimum width=2.7cm, minimum height=1.05cm, align=center},
+            case/.style={draw=orange!80!black, fill=orange!12, thick, rounded corners=2pt, minimum width=4.2cm, minimum height=.6cm},
+            res/.style={thick, rounded corners=2pt, minimum width=4.2cm, minimum height=1.05cm, align=center, font=\footnotesize},
+            good/.style={res, draw=Green3!70!black, fill=green!10},
+            bad/.style={res, draw=Red2, fill=Red2!10}
+        ]
+        \node[font=\footnotesize\itshape, text=orange!80!black] at (7.35,3.5) {What really happened? The others cannot know.};
+        \node[font=\footnotesize\itshape, text=blue!60!black] at (1.35,2.95) {What can they do?};
+        \node[case] at (5.15,2.95) {$P$ has crashed};
+        \node[case] at (9.55,2.95) {$P$ is only slow};
+        \node[choice] at (1.35,1.95) {Wait for $P$};
+        \node[choice] at (1.35,.7) {Decide\\without $P$};
+        \node[bad] at (5.15,1.95) {\faIcon{times}\ They wait forever:\\no \emph{termination}};
+        \node[good] at (9.55,1.95) {\faIcon{check}\ $P$ answers,\\and they decide together};
+        \node[good] at (5.15,.7) {\faIcon{check}\ They decide:\\$P$ is not needed};
+        \node[bad] at (9.55,.7) {\faIcon{times}\ $P$ may decide differently:\\no \emph{agreement}};
+    \end{tikzpicture}
+    \caption{\textbf{The intuition behind FLP.} Each choice is right in one case and wrong in the other, and the processes cannot know which case they are in. It is an intuition, not the formal proof.}
+    \label{fig:modeling-flp-dilemma}
+\end{figure}
+
+\noindent
+\textcolor{Red2}{\faIcon{exclamation-triangle} \textbf{FLP does not say that consensus is never reached.}} In most executions, the processes agree without any problem. It says that \hl{we cannot \textbf{guarantee} it in \emph{every} execution:} there is always an unlucky sequence of delays that prevents the decision.
+
+\highspace
+\textcolor{Green3}{\faIcon{question-circle} \textbf{Is it the same as the Two Generals Problem (page \hqpageref{def:two-generals-problem})?}} No, they are two different impossibility results. For the generals, the problem is that \textbf{messages can be lost}. In FLP, all the messages arrive, but \textbf{a process can crash} and there is no bound on the delays.
+
+\begin{figure}[H]
+    \centering
+    \tikzsetnextfilename{modeling-two-generals-vs-flp}
+    \tikzwidth{\linewidth}
+    \begin{tikzpicture}[
+            font=\small, >={Stealth[length=2mm]},
+            panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+            p/.style={circle, thick, minimum size=.95cm, inner sep=0pt},
+            ok/.style={p, draw=blue!60!black, fill=blue!8},
+            ko/.style={p, draw=Red2, fill=Red2!12, dashed},
+            msg/.style={->, thick, violet!65!black},
+            doubt/.style={font=\footnotesize\itshape, text=orange!80!black},
+            row/.style={thick, rounded corners=2pt, minimum width=5.3cm, minimum height=.6cm, font=\footnotesize},
+            good/.style={row, draw=Green3!70!black, fill=green!10},
+            bad/.style={row, draw=Red2, fill=Red2!10}
+        ]
+        \foreach \i/\t/\d in {0/Two Generals/Did my message arrive?, 1/FLP/{Has it crashed, or is it slow?}} {
+            \begin{scope}[xshift=\i*5.9cm]
+                \draw[panel] (0,0) rectangle (5.7,4.4);
+                \node[font=\bfseries] at (2.85,4.1) {\t};
+                \node[doubt] at (2.85,3.5) {\faIcon{question-circle}\ \d};
+            \end{scope}
+        }
+        % left: the processes work, but the message is lost
+        \node[ok] (g1) at (.95,2.5) {$G_1$};
+        \node[ok] (g2) at (4.75,2.5) {$G_2$};
+        \draw[thick, violet!65!black] (g1) -- (2.85,2.5);
+        \node[text=Red2, font=\large] at (2.85,2.5) {\faIcon{times}};
+        \node[bad] at (2.85,1.25) {\faIcon{times}\ Messages can be lost};
+        \node[good] at (2.85,.5) {\faIcon{check}\ Processes never fail};
+        % right: the message arrives, but the process may have crashed
+        \node[ok] (p1) at (6.85,2.5) {$P_1$};
+        \node[ko] (p2) at (10.65,2.5) {$P_2$};
+        \draw[msg] (p1.20) -- (p2.160) node[midway, above=-1pt, font=\footnotesize] {request};
+        \draw[thick, dashed, black!40] (p2.200) -- (p1.340) node[midway, below=-1pt, font=\footnotesize, text=black!60] {no answer yet};
+        \node[good] at (8.75,1.25) {\faIcon{check}\ Messages arrive, with any delay};
+        \node[bad] at (8.75,.5) {\faIcon{times}\ At most one process may crash};
+    \end{tikzpicture}
+    \caption{\textbf{Two different impossibility results.} The doubt has a different cause: in the Two Generals Problem it is the channel, in FLP it is the process.}
+    \label{fig:modeling-two-generals-vs-flp}
+\end{figure}
+
+\begin{flushleft}
+    \textcolor{Green3}{\faIcon{cogs} \textbf{Consensus in Practice}}
+\end{flushleft}
+\begin{itemize}
+    \item[\textcolor{Green3}{\faIcon{question-circle}}] \textcolor{Green3}{\textbf{Does it really matter in real life?}} Yes! Many common problems require an agreement:
+        \begin{itemize}
+            \item \textbf{Commit or abort a transaction} in a distributed database. For example, when we withdraw money at an ATM, the machine and the bank must agree: either the cash is delivered \emph{and} the account is charged, or neither of them.
+            \item Agree on the \textbf{values of replicated sensors}.
+            \item Agree on \textbf{whether a component of the system is faulty}.
+        \end{itemize}
+
+    \item[\textcolor{Green3}{\faIcon{question-circle}}] \textcolor{Green3}{\textbf{If it is impossible, how do real systems work?}} An impossibility theorem is valid \textbf{only under its assumptions and for its guarantees}. Therefore, we have two ways out:
+        \begin{enumerate}
+            \item \textbf{Change the assumptions}. For example:
+                \begin{itemize}
+                    \item Make the \textbf{links reliable enough}, by retransmitting the lost messages. This helps the generals, but not FLP, which already assumes reliable channels.
+                    \item Assume \textbf{partial synchrony}: sooner or later, the network becomes stable for long enough to reach a decision.
+                \end{itemize}
+            \item \textbf{Reduce the guarantees}. For example:
+                \begin{itemize}
+                    \item Accept a \textbf{probabilistic} guarantee instead of a deterministic one. A randomized algorithm can terminate \emph{with probability $1$}, even if an infinite execution is theoretically possible.
+                    \item Never give up \emph{agreement}, but accept that the system may \textbf{temporarily stop} when the network is unstable. This is the choice of well-known protocols such as Paxos and Raft.
+                \end{itemize}
+        \end{enumerate}
+\end{itemize}
+
+\newpage
+
+\begin{examplebox}[: Deciding by Majority]
+    Protocols such as Paxos and Raft accept a decision only if a \textbf{majority} of the replicas (a \definition{Quorum}) approves it. Suppose that the network splits five replicas into two groups that cannot communicate:
+    \begin{center}
+        \tikzsetnextfilename{modeling-majority-quorum}
+        \tikzwidth{\linewidth}
+        \begin{tikzpicture}[
+                font=\small, >={Stealth[length=2mm]},
+                panel/.style={draw=black!45, rounded corners=3pt, thick, fill=black!2},
+                r/.style={circle, thick, minimum size=.75cm, inner sep=0pt, font=\footnotesize},
+                ok/.style={r, draw=Green3!70!black, fill=green!15},
+                ko/.style={r, draw=black!50, fill=black!8},
+                note/.style={font=\footnotesize, align=center}
+            ]
+            \draw[panel] (0,0) rectangle (11.3,3.3);
+            \node[font=\bfseries] at (5.65,2.98) {A network partition};
+            \draw[draw=Green3!70!black, fill=green!5, thick, rounded corners=8pt] (.4,1.1) rectangle (5.6,2.6);
+            \foreach \x/\n in {1.4/1, 3/2, 4.6/3} \node[ok] (r\n) at (\x,1.85) {$R_\n$};
+            \draw[<->, thick, Green3!65!black] (r1) -- (r2);
+            \draw[<->, thick, Green3!65!black] (r2) -- (r3);
+            \draw[draw=black!45, fill=white, thick, rounded corners=8pt] (7.3,1.1) rectangle (10.9,2.6);
+            \foreach \x/\n in {8.3/4, 9.9/5} \node[ko] (r\n) at (\x,1.85) {$R_\n$};
+            \draw[<->, thick, black!50] (r4) -- (r5);
+            \draw[very thick, dashed, Red2] (6.45,.35) -- (6.45,2.7);
+            \node[note, text=Green3!55!black] at (3,.6) {\faIcon{check}\ 3 out of 5: it can decide};
+            \node[note, text=black!65] at (9.1,.6) {2 out of 5: it must wait};
+        \end{tikzpicture}
+    \end{center}
+    Two groups can never have a majority at the same time, because \hl{any two majorities have at least one replica in common.} Therefore, two conflicting decisions are impossible. The price is that the smaller group stops working until the network is repaired: \emph{termination} is temporarily sacrificed to protect \emph{agreement}.
+\end{examplebox}
+
+\highspace
+\begin{takeawaysbox}
+    \begin{enumerate}
+        \item \textbf{A failure model defines what can go wrong}, both in processes and in channels.
+
+        \item \textbf{There are three classes of failures.}
+            \begin{itemize}
+                \item \emph{Omission}: something does not happen (crash, fail-stop, lost messages).
+                \item \emph{Byzantine}: anything can happen.
+                \item \emph{Timing}: something happens too late (synchronous systems only).
+            \end{itemize}
+
+        \item \textbf{Crash and fail-stop differ in detectability.} In both cases the process stops, but only with fail-stop are the others sure of it.
+
+        \item \textbf{Failure detection depends on the interaction model.} With known bounds, a timeout is a proof; without bounds, it is only a suspicion.
+
+        \item \textbf{Two impossibility results.}
+            \begin{itemize}
+                \item \emph{Two Generals}: no agreement if messages can be lost.
+                \item \emph{FLP}: no guaranteed deterministic consensus in an asynchronous system if a process may crash.
+            \end{itemize}
+
+        \item \textbf{In practice, we change the assumptions or reduce the guarantees.} For example, reliable enough links, partial synchrony or probabilistic guarantees.
+    \end{enumerate}
+\end{takeawaysbox}

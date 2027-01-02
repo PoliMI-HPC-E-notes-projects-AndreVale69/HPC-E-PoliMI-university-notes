@@ -10,50 +10,50 @@
 This architecture shows a \textbf{speculative version of Tomasulo's algorithm}, integrating a Reorder Buffer (ROB) and eliminating the classic \textbf{store buffer}. It's designed for \textbf{floating-point}, but the same design applies to general OoO pipelines.
 \begin{itemize}
     \item \important{Instruction Queue}. Holds fetched instructions awaiting issue. Supplies instructions to \textbf{reservation stations} and the \textbf{ROB} in parallel.
-    
+
     \item \important{Reservation Stations}. Acts as \textbf{temporary buffers} between issue and execution. Each FP unit (adder, multiplier) has dedicated RSs. Stores instructions with operand tags or values. \hl{Unlike the classic Tomasulo}, \textbf{renaming is handled via the ROB}.
 
     \item \important{Floating-Point Units}. Includes \textbf{FP Adders} and \textbf{FP Multipliers}. Execution units receive instructions from RSs when operands are ready.
-    
+
     \item \important{Common Data Bus (CDB)}. Used to broadcast result values and their corresponding \textbf{ROB tag}. All waiting instructions and ROB entries \textbf{listen} to the CDB.
-    
+
     \item \important{Reorder Buffer (ROB)}. Central to this architecture, replaces:
-    \begin{enumerate}
-        \item Register renaming logic
-        \item Store buffers
-    \end{enumerate}
-    Each ROB entry holds critical metadata about one in-flight instruction:
-    \begin{itemize}
-        \item \important{Busy field}. Indicates whether the ROB entry is currently active (busy) or free (available).
-        \item \important{Instruction type field}. Specifies the instruction category:
+        \begin{enumerate}
+            \item Register renaming logic
+            \item Store buffers
+        \end{enumerate}
+        Each ROB entry holds critical metadata about one in-flight instruction:
         \begin{itemize}
-            \item Branch (no destination result),
-            \item Store (destination is memory address),
-            \item Load/ALU (destination is a register).
+            \item \important{Busy field}. Indicates whether the ROB entry is currently active (busy) or free (available).
+            \item \important{Instruction type field}. Specifies the instruction category:
+                \begin{itemize}
+                    \item Branch (no destination result),
+                    \item Store (destination is memory address),
+                    \item Load/ALU (destination is a register).
+                \end{itemize}
+            \item \important{Destination field}
+                \begin{itemize}
+                    \item For load and ALU instructions: \textbf{target register} number.
+                    \item For store instructions: \textbf{memory address} where the value must be written.
+                \end{itemize}
+            \item \important{Value field}. Holds the \textbf{result} of the instruction after execution, kept until commit.
+            \item \important{Ready Bit}. Set when execution has completed and the result is valid.
+            \item \important{Speculative Flag}. Shows whether the instruction is executed speculatively (e.g., after a predicted branch) or not.
         \end{itemize}
-        \item \important{Destination field}
-        \begin{itemize}
-            \item For load and ALU instructions: \textbf{target register} number.
-            \item For store instructions: \textbf{memory address} where the value must be written.
-        \end{itemize}
-        \item \important{Value field}. Holds the \textbf{result} of the instruction after execution, kept until commit.
-        \item \important{Ready Bit}. Set when execution has completed and the result is valid.
-        \item \important{Speculative Flag}. Shows whether the instruction is executed speculatively (e.g., after a predicted branch) or not.
-    \end{itemize}
 
     \item \important{Load Buffers \& Address Unit}.
 
-    \definition{Load Buffers} is a \textbf{queue or small table} that holds load instructions \textbf{waiting to access memory}. It \textbf{temporarily buffers} loads \emph{after issue} and \emph{before} they actually perform a memory access. Its purpose is shown in the example on page \pageref{paragraph: Tomasulo Loop Execution}.
+        \definition{Load Buffers} is a \textbf{queue or small table} that holds load instructions \textbf{waiting to access memory}. It \textbf{temporarily buffers} loads \emph{after issue} and \emph{before} they actually perform a memory access. Its purpose is shown in the example on page \pageref{paragraph: Tomasulo Loop Execution}.
 
-    \definition{Address Unit} is a specialized hardware block \textbf{dedicated to calculating effective addresses} for loads and stores. Given a base register value and an offset, it computes an effective address.
+        \definition{Address Unit} is a specialized hardware block \textbf{dedicated to calculating effective addresses} for loads and stores. Given a base register value and an offset, it computes an effective address.
 
-    \textcolor{Green3}{\faIcon{question-circle} \textbf{How Load Buffers and Address Unit Work Together?}}
-    \begin{enumerate}
-        \item \textbf{Issue Stage}: the instruction is issued. Allocates an entry in the ROB and Load Buffer.
-        \item \textbf{Address Calculation}: Address Unit computes the effective address.
-        \item \textbf{Memory Access Decision}: if there is no preceding store to the same address (or speculation allows), the load can access memory early. If not, the load must wait until memory disambiguation clears it.
-        \item \textbf{Load Execution}: read data from memory. Write the result into the ROB entry. When ready and safe, commit to the architectural register file.
-    \end{enumerate}
+        \textcolor{Green3}{\faIcon{question-circle} \textbf{How Load Buffers and Address Unit Work Together?}}
+        \begin{enumerate}
+            \item \textbf{Issue Stage}: the instruction is issued. Allocates an entry in the ROB and Load Buffer.
+            \item \textbf{Address Calculation}: Address Unit computes the effective address.
+            \item \textbf{Memory Access Decision}: if there is no preceding store to the same address (or speculation allows), the load can access memory early. If not, the load must wait until memory disambiguation clears it.
+            \item \textbf{Load Execution}: read data from memory. Write the result into the ROB entry. When ready and safe, commit to the architectural register file.
+        \end{enumerate}
 
     \item \important{Register File (FP Registers)}: not updated directly after execution. Instead, it is \textbf{updated only when instructions commit via the ROB}, preserving the \textbf{precise state model}.
 \end{itemize}
@@ -105,12 +105,12 @@ In other words, the speculative flag tracks whether the instruction is \textbf{t
 The Reorder Buffer (ROB) is implemented as a \textbf{circular buffer} (circular FIFO, First-In-First-Out, queue), managed with \textbf{two pointers}:
 \begin{itemize}
     \item \definitionWithSpecificIndex{Head pointer}{ROB Head pointer}{}. Points to the \textbf{oldest instruction} that is \textbf{next to commit} (i.e., retire).
-    
-    The head \textbf{advances} when instructions commit.
+
+        The head \textbf{advances} when instructions commit.
 
     \item \definitionWithSpecificIndex{Tail pointer}{ROB Tail pointer}{}. Points to the \textbf{next free entry}, where a new issued instruction will be inserted.
-    
-    The tails \textbf{advances} when new instructions are issued.
+
+        The tails \textbf{advances} when new instructions are issued.
 \end{itemize}
 
 \begin{examplebox}[: ROB Circular Buffer]
@@ -141,34 +141,30 @@ The head and tail pointers allow the ROB to \textbf{efficiently manage} dynamic 
 \begin{enumerate}
     \item \important{Sequential Insertion at the Tail (Issue Stage)}. When a new instruction issues, it needs a free ROB entry. The tail pointer indicates where to insert the new instruction. After insertion, the tail advances to the next free slot. This preserves the program order at issue time.
 
-    \textbf{New instructions always go at the tail}.
-
+        \textbf{New instructions always go at the tail}.
 
     \item \important{Sequential Retirement from the Head (Commit Stage)}.  When an instruction completes and satisfies all commit conditions (ready, not speculative, prior instructions retired), it retires. The head pointer shows which instruction should commit next. After commit, the head advances to the next oldest instruction.
-    
-    \textbf{Commit always happens starting from the head, ensuring in-order commit}.
-    
 
-    \newpage
-    
-    
+        \textbf{Commit always happens starting from the head, ensuring in-order commit}.
+
+        \newpage
+
     \item \important{Circular Buffer Efficiency}.  Memory and hardware are limited: we don't want an infinitely growing ROB. Using a circular buffer:
-    \begin{itemize}
-        \item When the tail reaches the end of the buffer, it wraps around to position 0.
-        \item Same for the head.
-    \end{itemize}
-    This reuses space efficiently without needing to shift entries manually.
-    
-    \textbf{Circular structure avoids expensive data movement and saves silicon area}.
-    
-    
+        \begin{itemize}
+            \item When the tail reaches the end of the buffer, it wraps around to position 0.
+            \item Same for the head.
+        \end{itemize}
+        This reuses space efficiently without needing to shift entries manually.
+
+        \textbf{Circular structure avoids expensive data movement and saves silicon area}.
+
     \item \important{Detecting Full and Empty Conditions}. With just head and tail:
-    \begin{itemize}
-        \item If head $=$ tail and entry busy $\rightarrow$ ROB is full (cannot issue more instructions).
-        \item If head $=$ tail and entry not busy $\rightarrow$ ROB is empty (no instructions to retire).
-    \end{itemize}
-    
-    \textbf{Simple hardware checks based on two pointers}.
+        \begin{itemize}
+            \item If head $=$ tail and entry busy $\rightarrow$ ROB is full (cannot issue more instructions).
+            \item If head $=$ tail and entry not busy $\rightarrow$ ROB is empty (no instructions to retire).
+        \end{itemize}
+
+        \textbf{Simple hardware checks based on two pointers}.
 \end{enumerate}
 
 \begin{examplebox}[: ROB and Rename Table]
@@ -178,17 +174,17 @@ The head and tail pointers allow the ROB to \textbf{efficiently manage} dynamic 
     It works like this:
     \begin{itemize}
         \item When an instruction is issued that \textbf{writes} a register:
-        \begin{itemize}
-            \item The Rename Table \textbf{maps} that register to its \textbf{new ROB number}.
-        \end{itemize}
-        \item When an instruction needs to \textbf{read} a register:
-        \begin{itemize}
-            \item It \textbf{checks the Rename Table}:
             \begin{itemize}
-                \item If an ROB entry is mapped: the instruction reads the pending value from the ROB.
-                \item If no mapping: the instruction reads from the architectural register file.
+                \item The Rename Table \textbf{maps} that register to its \textbf{new ROB number}.
             \end{itemize}
-        \end{itemize}
+        \item When an instruction needs to \textbf{read} a register:
+            \begin{itemize}
+                \item It \textbf{checks the Rename Table}:
+                    \begin{itemize}
+                        \item If an ROB entry is mapped: the instruction reads the pending value from the ROB.
+                        \item If no mapping: the instruction reads from the architectural register file.
+                    \end{itemize}
+            \end{itemize}
     \end{itemize}
 
     \highspace
@@ -198,285 +194,273 @@ The head and tail pointers allow the ROB to \textbf{efficiently manage} dynamic 
 
     \begin{enumerate}
         \item \textbf{Cycle \theenumi}, first step.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & Yes     & \texttt{In}       & No    & \texttt{F0}   & $-$     & No   \\ [.3em]
-                \texttt{ROB1} & Yes     & \texttt{In+1}     & No    & \texttt{F2}   & $-$     & No   \\ [.3em]
-                \texttt{ROB2} & No      & $-$               & $-$   & $-$           & $-$     & $-$   \\ [.3em]
-                \texttt{ROB3} & No      & $-$               & $-$   & $-$           & $-$     & $-$   \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is at \texttt{ROB0} and Tail is at \texttt{ROB2}.}
-        \end{center}
-        Two instructions were issued:
-        \begin{itemize}
-            \item \texttt{In} writes to \texttt{F0}, mapped to \texttt{ROB0}.
-            \item \texttt{In+1} writes to \texttt{F2}, mapped to \texttt{ROB1}.
-        \end{itemize}
-        Both are non-speculative (\texttt{SPEC = No})
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}   & \texttt{F6}   & \texttt{F8} \\
-                \midrule
-                Pointer     & \texttt{ROB0} & \texttt{ROB1} &               &               &             \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
-        \texttt{F0} and \texttt{F2} are now renamed: if anyone uses \texttt{F0}/\texttt{F2}, they will look at the respective \texttt{ROB} entry, not the old register.
-
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & Yes     & \texttt{In}       & No    & \texttt{F0}   & $-$     & No   \\ [.3em]
+                    \texttt{ROB1} & Yes     & \texttt{In+1}     & No    & \texttt{F2}   & $-$     & No   \\ [.3em]
+                    \texttt{ROB2} & No      & $-$               & $-$   & $-$           & $-$     & $-$   \\ [.3em]
+                    \texttt{ROB3} & No      & $-$               & $-$   & $-$           & $-$     & $-$   \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is at \texttt{ROB0} and Tail is at \texttt{ROB2}.}
+            \end{center}
+            Two instructions were issued:
+            \begin{itemize}
+                \item \texttt{In} writes to \texttt{F0}, mapped to \texttt{ROB0}.
+                \item \texttt{In+1} writes to \texttt{F2}, mapped to \texttt{ROB1}.
+            \end{itemize}
+            Both are non-speculative (\texttt{SPEC = No})
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}   & \texttt{F6}   & \texttt{F8} \\
+                    \midrule
+                    Pointer     & \texttt{ROB0} & \texttt{ROB1} &               &               &             \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
+            \texttt{F0} and \texttt{F2} are now renamed: if anyone uses \texttt{F0}/\texttt{F2}, they will look at the respective \texttt{ROB} entry, not the old register.
 
         \item \textbf{Cycle \theenumi}, second step.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & Yes         & \texttt{In}           & No        & \texttt{F0}       & $-$     & No          \\ [.3em]
-                \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$     & No          \\ [.3em]
-                \texttt{ROB2} & \hl{Yes}    & \hl{\texttt{In+2}}    & \hl{No}   & \hl{\texttt{F4}}  & $-$     & \hl{No}     \\ [.3em]
-                \texttt{ROB3} & No          & $-$                   & $-$       & $-$               & $-$     & $-$         \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is still at \texttt{ROB0} and Tail is now at \texttt{ROB3}.}
-        \end{center}
-        Another instruction issued:
-        \begin{itemize}
-            \item \texttt{In+2} writes to \texttt{F4}, mapped to \texttt{ROB2}.
-        \end{itemize}
-        Still non-speculative.
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}   & \texttt{F8} \\
-                \midrule
-                Pointer     & \texttt{ROB0} & \texttt{ROB1} & \hl{\texttt{ROB2}}    &               &             \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & Yes         & \texttt{In}           & No        & \texttt{F0}       & $-$     & No          \\ [.3em]
+                    \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$     & No          \\ [.3em]
+                    \texttt{ROB2} & \hl{Yes}    & \hl{\texttt{In+2}}    & \hl{No}   & \hl{\texttt{F4}}  & $-$     & \hl{No}     \\ [.3em]
+                    \texttt{ROB3} & No          & $-$                   & $-$       & $-$               & $-$     & $-$         \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is still at \texttt{ROB0} and Tail is now at \texttt{ROB3}.}
+            \end{center}
+            Another instruction issued:
+            \begin{itemize}
+                \item \texttt{In+2} writes to \texttt{F4}, mapped to \texttt{ROB2}.
+            \end{itemize}
+            Still non-speculative.
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}   & \texttt{F8} \\
+                    \midrule
+                    Pointer     & \texttt{ROB0} & \texttt{ROB1} & \hl{\texttt{ROB2}}    &               &             \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
 
-
-        \newpage
-
+            \newpage
 
         \item \textbf{Cycle \theenumi}, speculative instruction issued.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & Yes         & \texttt{In}           & No        & \texttt{F0}       & $-$     & No          \\ [.3em]
-                \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$     & No          \\ [.3em]
-                \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$     & No          \\ [.3em]
-                \texttt{ROB3} & \hl{Yes}    & \hl{\texttt{In+3}}    & \hl{No}   & \hl{\texttt{F6}}  & $-$     & \hl{Yes}    \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is still at \texttt{ROB0}. As for Tail, since all four entries (\texttt{ROB0} through \texttt{ROB3}) are occupied and there are no free entries, Tail cannot move forward until there is a free ROB entry. Tail must logically ``point'' to the next free entry, but since there is none available, it ``hovers'' behind or at \texttt{ROB0}, waiting for a free entry after a commit. So Tail is \emph{stalled} at \texttt{ROB0} because the ROB is full.}
-        \end{center}
-        A new instruction (\texttt{In+3}) was issued and allocated into \texttt{ROB3}. \texttt{In+3} writes to register \texttt{F6}. The speculative bit is set to ``Yes'', so this instruction depends on an unresolved branch (it's speculative).
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8} \\
-                \midrule
-                Pointer     & \texttt{ROB0} & \texttt{ROB1} & \texttt{ROB2}         & \hl{\texttt{ROB3}}    &             \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
-
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & Yes         & \texttt{In}           & No        & \texttt{F0}       & $-$     & No          \\ [.3em]
+                    \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$     & No          \\ [.3em]
+                    \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$     & No          \\ [.3em]
+                    \texttt{ROB3} & \hl{Yes}    & \hl{\texttt{In+3}}    & \hl{No}   & \hl{\texttt{F6}}  & $-$     & \hl{Yes}    \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is still at \texttt{ROB0}. As for Tail, since all four entries (\texttt{ROB0} through \texttt{ROB3}) are occupied and there are no free entries, Tail cannot move forward until there is a free ROB entry. Tail must logically ``point'' to the next free entry, but since there is none available, it ``hovers'' behind or at \texttt{ROB0}, waiting for a free entry after a commit. So Tail is \emph{stalled} at \texttt{ROB0} because the ROB is full.}
+            \end{center}
+            A new instruction (\texttt{In+3}) was issued and allocated into \texttt{ROB3}. \texttt{In+3} writes to register \texttt{F6}. The speculative bit is set to ``Yes'', so this instruction depends on an unresolved branch (it's speculative).
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8} \\
+                    \midrule
+                    Pointer     & \texttt{ROB0} & \texttt{ROB1} & \texttt{ROB2}         & \hl{\texttt{ROB3}}    &             \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
 
         \item \textbf{Cycle \theenumi}, first execution result ready.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & Yes         & \texttt{In}           & \hl{Yes}  & \texttt{F0}       & \hl{10}   & No            \\ [.3em]
-                \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$       & No            \\ [.3em]
-                \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
-                \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \hl{\texttt{F6}}  & $-$       & Yes           \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is still at \texttt{ROB0}. Tail is still waiting.}
-        \end{center}
-        The instruction at \texttt{ROB0} (\texttt{In}) \textbf{completed execution}: it is ready (Yes) and the result is 10. \textbf{But it has not yet committed} because commits happen separately.
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & Yes         & \texttt{In}           & \hl{Yes}  & \texttt{F0}       & \hl{10}   & No            \\ [.3em]
+                    \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \hl{\texttt{F6}}  & $-$       & Yes           \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is still at \texttt{ROB0}. Tail is still waiting.}
+            \end{center}
+            The instruction at \texttt{ROB0} (\texttt{In}) \textbf{completed execution}: it is ready (Yes) and the result is 10. \textbf{But it has not yet committed} because commits happen separately.
 
-        The value 10 is still in the ROB, not yet in the register file. \texttt{F0} is still mapped to \texttt{ROB0} (waiting commit).
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8} \\
-                \midrule
-                Pointer     & \texttt{ROB0} & \texttt{ROB1} & \texttt{ROB2}         & \texttt{ROB3}         &             \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
+            The value 10 is still in the ROB, not yet in the register file. \texttt{F0} is still mapped to \texttt{ROB0} (waiting commit).
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8} \\
+                    \midrule
+                    Pointer     & \texttt{ROB0} & \texttt{ROB1} & \texttt{ROB2}         & \texttt{ROB3}         &             \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
 
-
-        \newpage
-
+            \newpage
 
         \item \textbf{Cycle \theenumi}, first commit happens.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
-                \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$       & No            \\ [.3em]
-                \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
-                \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \hl{\texttt{F6}}  & $-$       & Yes           \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is now at \texttt{ROB1}. Tail finally finds an empty entry and points to it (\texttt{ROB0}).}
-        \end{center}
-        Instruction \texttt{In} (\texttt{ROB0}) \textbf{committed}:
-        \begin{itemize}[label=\textcolor{Green3}{\faIcon{check}}]
-            \item It was ready (\texttt{Ready = Yes});
-            \item Not speculative (\texttt{Spec = No});
-            \item Head pointer advanced from \texttt{ROB0} $\rightarrow$ \texttt{ROB1}.
-        \end{itemize}
-        \textbf{Register File updated}:
-        \begin{itemize}
-            \item \texttt{F0} now officially $=$ 10 (not pending anymore).
-        \end{itemize}
-        \textbf{Rename Table updated}:
-        \begin{itemize}
-            \item \texttt{F0} no longer points to a ROB entry, but to the \textbf{final committed value} (10).
-        \end{itemize}
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8} \\
-                \midrule
-                Pointer     & \hl{10}       & \texttt{ROB1} & \texttt{ROB2}         & \texttt{ROB3}         &             \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
-
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
+                    \texttt{ROB1} & Yes         & \texttt{In+1}         & No        & \texttt{F2}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \hl{\texttt{F6}}  & $-$       & Yes           \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is now at \texttt{ROB1}. Tail finally finds an empty entry and points to it (\texttt{ROB0}).}
+            \end{center}
+            Instruction \texttt{In} (\texttt{ROB0}) \textbf{committed}:
+            \begin{itemize}[label=\textcolor{Green3}{\faIcon{check}}]
+                \item It was ready (\texttt{Ready = Yes});
+                \item Not speculative (\texttt{Spec = No});
+                \item Head pointer advanced from \texttt{ROB0} $\rightarrow$ \texttt{ROB1}.
+            \end{itemize}
+            \textbf{Register File updated}:
+            \begin{itemize}
+                \item \texttt{F0} now officially $=$ 10 (not pending anymore).
+            \end{itemize}
+            \textbf{Rename Table updated}:
+            \begin{itemize}
+                \item \texttt{F0} no longer points to a ROB entry, but to the \textbf{final committed value} (10).
+            \end{itemize}
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8} \\
+                    \midrule
+                    Pointer     & \hl{10}       & \texttt{ROB1} & \texttt{ROB2}         & \texttt{ROB3}         &             \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
 
         \item \textbf{Cycle \theenumi}, new instructions, partial execution.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & \hl{Yes}    & \hl{\texttt{In+4}}    & \hl{No}   & \hl{\texttt{F8}}  & $-$       & \hl{Yes}      \\ [.3em]
-                \texttt{ROB1} & Yes         & \texttt{In+1}         & \hl{Yes}  & \texttt{F2}       & \hl{20}   & No            \\ [.3em]
-                \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
-                \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \texttt{F6}       & $-$       & Yes           \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is still at \texttt{ROB1}. Tail stalled because ROB is full.}
-        \end{center}
-        A new instruction (\texttt{In+4}) was issued and allocated to \texttt{ROB0}:
-        \begin{itemize}
-            \item Destination: \texttt{F8}
-            \item Marked speculative (\texttt{SPEC = Yes})
-        \end{itemize}
-        Meanwhile the instruction \texttt{In+1} (in \texttt{ROB1}) has \textbf{completed execution} (\texttt{READY = Yes}) with the value 20.
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8}           \\
-                \midrule
-                Pointer     & 10            & \texttt{ROB1} & \texttt{ROB2}         & \texttt{ROB3}         & \hl{\texttt{ROB0}}    \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & \hl{Yes}    & \hl{\texttt{In+4}}    & \hl{No}   & \hl{\texttt{F8}}  & $-$       & \hl{Yes}      \\ [.3em]
+                    \texttt{ROB1} & Yes         & \texttt{In+1}         & \hl{Yes}  & \texttt{F2}       & \hl{20}   & No            \\ [.3em]
+                    \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \texttt{F6}       & $-$       & Yes           \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is still at \texttt{ROB1}. Tail stalled because ROB is full.}
+            \end{center}
+            A new instruction (\texttt{In+4}) was issued and allocated to \texttt{ROB0}:
+            \begin{itemize}
+                \item Destination: \texttt{F8}
+                \item Marked speculative (\texttt{SPEC = Yes})
+            \end{itemize}
+            Meanwhile the instruction \texttt{In+1} (in \texttt{ROB1}) has \textbf{completed execution} (\texttt{READY = Yes}) with the value 20.
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8}           \\
+                    \midrule
+                    Pointer     & 10            & \texttt{ROB1} & \texttt{ROB2}         & \texttt{ROB3}         & \hl{\texttt{ROB0}}    \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
 
-
-        \newpage
-
+            \newpage
 
         \item \textbf{Cycle \theenumi}, commit of a non-speculative instruction.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & Yes         & \texttt{In+4}         & No        & \texttt{F8}       & $-$       & Yes           \\ [.3em]
-                \texttt{ROB1} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
-                \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
-                \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \texttt{F6}       & $-$       & Yes           \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is now at \texttt{ROB2}. Tail is now at \texttt{ROB1}.}
-        \end{center}
-        Instruction \texttt{In+1} in \texttt{ROB1} has committed, and its destination register \texttt{F2} now holds the value 20. \texttt{ROB1} is now free (\texttt{BUSY = No}) and the head moves forward to \texttt{ROB2}.
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8}           \\
-                \midrule
-                Pointer     & 10            & \hl{20}       & \texttt{ROB2}         & \texttt{ROB3}         & \texttt{ROB0}         \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
-
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & Yes         & \texttt{In+4}         & No        & \texttt{F8}       & $-$       & Yes           \\ [.3em]
+                    \texttt{ROB1} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
+                    \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \texttt{F6}       & $-$       & Yes           \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is now at \texttt{ROB2}. Tail is now at \texttt{ROB1}.}
+            \end{center}
+            Instruction \texttt{In+1} in \texttt{ROB1} has committed, and its destination register \texttt{F2} now holds the value 20. \texttt{ROB1} is now free (\texttt{BUSY = No}) and the head moves forward to \texttt{ROB2}.
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8}           \\
+                    \midrule
+                    Pointer     & 10            & \hl{20}       & \texttt{ROB2}         & \texttt{ROB3}         & \texttt{ROB0}         \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
 
         \item \textbf{Cycle \theenumi}, misprediction.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & Yes         & \texttt{In+4}         & No        & \texttt{F8}       & $-$       & Yes           \\ [.3em]
-                \texttt{ROB1} & No          & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
-                \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
-                \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \texttt{F6}       & $-$       & Yes           \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is still at \texttt{ROB2}. Tail is still at \texttt{ROB1}.}
-        \end{center}
-        \texttt{ROB0} and \texttt{ROB3} still contain \textbf{speculative instructions} waiting for execution. \texttt{ROB2} contains non-speculative instruction but not ready yet.
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & Yes         & \texttt{In+4}         & No        & \texttt{F8}       & $-$       & Yes           \\ [.3em]
+                    \texttt{ROB1} & No          & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
+                    \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB3} & Yes         & \texttt{In+3}         & No        & \texttt{F6}       & $-$       & Yes           \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is still at \texttt{ROB2}. Tail is still at \texttt{ROB1}.}
+            \end{center}
+            \texttt{ROB0} and \texttt{ROB3} still contain \textbf{speculative instructions} waiting for execution. \texttt{ROB2} contains non-speculative instruction but not ready yet.
 
-        At some point, \textbf{misprediction detected}! The branch speculation fails and all speculative instructions must be \textbf{flushed} (discarded).
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8}           \\
-                \midrule
-                Pointer     & 10            & 20            & \texttt{ROB2}         & \texttt{ROB3}         & \texttt{ROB0}         \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
+            At some point, \textbf{misprediction detected}! The branch speculation fails and all speculative instructions must be \textbf{flushed} (discarded).
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}           & \texttt{F8}           \\
+                    \midrule
+                    Pointer     & 10            & 20            & \texttt{ROB2}         & \texttt{ROB3}         & \texttt{ROB0}         \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
 
+            \newpage
 
-        \newpage
-
-
-        \setcounter{enumi}{\theenumi - 1}
+            \setcounter{enumi}{\theenumi - 1}
         \item \textbf{Cycle \theenumi}, after misprediction flush.
-        \begin{center}
-            \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
-                \toprule
-                \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
-                \midrule
-                \texttt{ROB0} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
-                \texttt{ROB1} & No          & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
-                \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
-                \texttt{ROB3} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\
-                \bottomrule
-            \end{tabular}
-            \captionof*{table}{Head is still at \texttt{ROB2}. Tail is moved to \texttt{ROB3} because after a misprediction, the \textbf{tail must move to the next free ROB entry \emph{after} the last non-speculative instruction}, maintaining strict program order.}
-        \end{center}
-        \texttt{ROB0} (\texttt{In+4}) and \texttt{ROB3} (\texttt{In+3}) were speculative $\rightarrow$ flushed immediately. Only \texttt{ROB2} remains:
-        \begin{itemize}
-            \item It is non-speculative (safe);
-            \item Still waiting to execute or ready.
-        \end{itemize}
-        \begin{center}
-            \begin{tabular}{@{} l | c c c c c @{}}
-                \toprule
-                Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}                           & \texttt{F8}                           \\
-                \midrule
-                Pointer     & 10            & 20            & \texttt{ROB2}         & \hl{\texttt{ROB3} (\emph{obsolete})}  & \hl{\texttt{ROB0} (\emph{obsolete})}  \\
-                \bottomrule
-            \end{tabular}
-        \end{center}
+            \begin{center}
+                \begin{tabular}{@{} c | c | c | c | c | c | c @{}}
+                    \toprule
+                    \texttt{ROB\#} & \texttt{BUSY} & \texttt{INSTR. TYPE} & \texttt{READY} & \texttt{DEST} & \texttt{VALUE} & \texttt{SPEC} \\
+                    \midrule
+                    \texttt{ROB0} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
+                    \texttt{ROB1} & No          & $-$                   & $-$       & $-$               & $-$       & $-$           \\ [.3em]
+                    \texttt{ROB2} & Yes         & \texttt{In+2}         & No        & \texttt{F4}       & $-$       & No            \\ [.3em]
+                    \texttt{ROB3} & \hl{No}     & $-$                   & $-$       & $-$               & $-$       & $-$           \\
+                    \bottomrule
+                \end{tabular}
+                \captionof*{table}{Head is still at \texttt{ROB2}. Tail is moved to \texttt{ROB3} because after a misprediction, the \textbf{tail must move to the next free ROB entry \emph{after} the last non-speculative instruction}, maintaining strict program order.}
+            \end{center}
+            \texttt{ROB0} (\texttt{In+4}) and \texttt{ROB3} (\texttt{In+3}) were speculative $\rightarrow$ flushed immediately. Only \texttt{ROB2} remains:
+            \begin{itemize}
+                \item It is non-speculative (safe);
+                \item Still waiting to execute or ready.
+            \end{itemize}
+            \begin{center}
+                \begin{tabular}{@{} l | c c c c c @{}}
+                    \toprule
+                    Register    & \texttt{F0}   & \texttt{F2}   & \texttt{F4}           & \texttt{F6}                           & \texttt{F8}                           \\
+                    \midrule
+                    Pointer     & 10            & 20            & \texttt{ROB2}         & \hl{\texttt{ROB3} (\emph{obsolete})}  & \hl{\texttt{ROB0} (\emph{obsolete})}  \\
+                    \bottomrule
+                \end{tabular}
+            \end{center}
     \end{enumerate}
 \end{examplebox}

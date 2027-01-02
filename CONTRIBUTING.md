@@ -50,7 +50,8 @@ Native Windows and macOS are not tested. You need:
 
 - **TeX Live** with pdfLaTeX, latexmk and mylatexformat. The complete installation is recommended; the notes are built with TeX Live 2026.
 - **Rust 1.82 or newer**, from [rustup.rs](https://rustup.rs). The build compiles its own small helper program the first time, which takes about a minute and needs an Internet connection.
-- **Git, Bash, GNU Make, rsync**, coreutils and util-linux (for `flock`).
+- **tex-fmt 0.5.7**, the formatter that runs when you save a file.
+- **Git, Bash, GNU Make, rsync, Perl**, coreutils and util-linux (for `flock`).
 - **Visual Studio Code**, the recommended editor.
 - Poppler (`pdftoppm`, `pdftotext`), only to run the tests and comparisons.
 
@@ -58,7 +59,15 @@ On Ubuntu or Debian:
 
 ```bash
 sudo apt update
-sudo apt install git make rsync coreutils util-linux poppler-utils texlive-full latexmk
+sudo apt install git make rsync perl coreutils util-linux poppler-utils texlive-full latexmk
+```
+
+After installing Rust, install the formatter with the same version, because other
+versions may format the files differently:
+
+```bash
+cargo install tex-fmt --version 0.5.7 --locked
+tex-fmt --version
 ```
 
 If the TeX Live of your distribution is too old, follow the
@@ -71,7 +80,7 @@ other tools, such as Inkscape for SVG images.
 1. **Open the root of the repository** (`File > Open Folder`), not the folder of a course. The build settings are in `.vscode/` and need no changes.
 2. **Install the extension** [LaTeX Workshop](https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop) (`James-Yu.latex-workshop`). VS Code suggests it when you open the repository; otherwise search for `@recommended` in the Extensions view. With WSL, open the repository in a WSL window and install the extension there.
 3. **Open a `.tex` file** of a course, either the main one (`<course>/notes/<course>.tex`) or a section.
-4. **Save it** (`Ctrl+S`): the document is compiled. The first build of a course is slow because it prepares the caches and draws every figure; the next ones reuse them.
+4. **Save it** (`Ctrl+S`): the file is formatted and the document is compiled. The first build of a course is slow because it prepares the caches and draws every figure; the next ones reuse them.
 5. **Open the PDF** with `Ctrl+Alt+V` (*LaTeX Workshop: View LaTeX PDF*).
 
 These are the available commands:
@@ -81,15 +90,58 @@ These are the available commands:
 | Build the document | Save the file, or `Ctrl+Alt+B` | **LaTeX: build**. Complete: references, index and bibliography included. It runs only the passes that are needed. |
 | See only the section you are writing | `Ctrl+Shift+P`, *Tasks: Run Task* | **LaTeX: preview this section**. The fastest one. It opens a separate PDF and needs a complete build first. |
 
+| Rebuild the precompiled preamble | `Ctrl+Shift+P`, *LaTeX Workshop: Build with recipe* | **LaTeX: rebuild the preamble (.fmt)**, then a build. Rarely needed: see below. |
+| Format a whole course | `Ctrl+Shift+P`, *LaTeX Workshop: Build with recipe* | **LaTeX: format all files of the course**. It changes many files: do not mix it with a correction. |
+
 There is nothing to choose for the figures: changed TikZ figures are redrawn by
 every build, in parallel when there are many.
+
+The settings also add autocompletion for `\bra`, `\ket`, `\braket` and `\proj`,
+hide the auxiliary files, and configure the English and Italian spell checker (VS
+Code suggests its extensions too).
 
 If a build fails, open the *Problems* panel or run *LaTeX Workshop: View LaTeX
 compiler log*. Run **LaTeX: build** before you submit your changes.
 
 > The build runs with shell escape, which TikZ needs: compile only sources you trust.
 
-### 3. Compile from the terminal (optional)
+### 3. Format the sources
+
+Saving a `.tex` file in VS Code runs `scripts/latex-format.sh`. It fixes the
+indentation with tex-fmt, and writes `\( \)` as `$ $` and `\[ \]` as an `equation*`
+environment. Comments and code listings are not changed.
+
+Many files were written before the formatter, so the first save can change the
+indentation of a whole file. **For a small correction, save with *File: Save
+without Formatting*** (`Ctrl+K`, then `Ctrl+Shift+S`), so that the Pull Request shows
+only your change.
+
+From the terminal:
+
+```bash
+scripts/latex-format.sh quantum-computing/notes/sections/file.tex   # one file
+scripts/latex-format.sh quantum-computing                           # a course
+scripts/latex-format.sh .                                           # all the notes
+scripts/latex-format.sh --check quantum-computing                   # only list the files to format
+```
+
+### 4. The precompiled preamble (`.fmt`)
+
+Loading the packages takes seconds at every pass. The build does it once and saves
+the result in a `.fmt` file next to the document. This works for all the courses and
+needs no setup.
+
+When you add a package or change the preamble, the next build notices it and
+creates the `.fmt` again. To create it again yourself, for example after a strange
+error, use the recipe **LaTeX: rebuild the preamble (.fmt)** or the terminal:
+
+```bash
+scripts/latex-build.sh format distributed-systems/notes/distributed-systems.tex
+```
+
+The `.fmt` files are only caches: you can delete them, and they must not be committed.
+
+### 5. Compile from the terminal (optional)
 
 ```bash
 scripts/latex-build.sh full distributed-systems/notes/distributed-systems.tex

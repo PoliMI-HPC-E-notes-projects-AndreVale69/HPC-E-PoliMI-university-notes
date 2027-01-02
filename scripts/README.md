@@ -9,6 +9,7 @@ only sources and packages you trust.
 | File | Purpose |
 | --- | --- |
 | `latex-build.sh` | Builds a document. |
+| `latex-format.sh` | Formats the sources with tex-fmt. |
 | `latex-tools.sh` | Runs the other commands. It compiles `latex-tools/` when its sources change. |
 | `latex-tools/` | The helper program, in Rust. |
 | `latex-shims/pdflatex` | Draws one TikZ figure. Used only by the build. |
@@ -30,6 +31,14 @@ scripts/latex-tools.sh inventory                      # documents and what is ca
 scripts/latex-tools.sh preview [--force] [--open] section.tex
 scripts/latex-tools.sh compare [--warm-runs N] [--dpi N] main.tex
 ```
+
+```bash
+scripts/latex-format.sh [--check] FILE|DIRECTORY...
+```
+
+`latex-format.sh` runs tex-fmt, and converts `\( \)` to `$ $` and `\[ \]` to `equation*`.
+It takes the code out of the listings before tex-fmt and puts it back afterwards,
+because tex-fmt removes blank lines and tabs there too, and they are printed in the PDF.
 
 `preview` typesets only the section that contains a file, in a private copy.
 `compare` builds the tracked sources both with and without the optimizations, in
@@ -110,6 +119,7 @@ were built with `compare`, with the `cancel` problem of issue #4 fixed in the co
 ```bash
 cargo test --manifest-path scripts/latex-tools/Cargo.toml
 bash scripts/tests/smoke.sh
+bash scripts/tests/format-smoke.sh
 bash scripts/tests/figure-shim-smoke.sh
 bash scripts/tests/figure-scope-smoke.sh
 bash scripts/tests/tikz-preamble-invalidation-smoke.sh

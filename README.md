@@ -32,7 +32,7 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
         <td><a href="https://aunicalogin.polimi.it/aunicalogin/getservizio.xml?id_servizio=167&evn_didattica=evento&k_doc=154207" target="_blank">Silvano Cristina</a></td>
         <td><ul>
             <li><a href="advanced-computer-architectures">Course Details</a></li>
-            <li><a href="advanced-computer-architectures/notes/advanced-computer-architectures.pdf">PDF v1.1.1</a></li>
+            <li><a href="advanced-computer-architectures/notes/advanced-computer-architectures.pdf">PDF v1.1.2</a></li>
             <li><a href="advanced-computer-architectures/notes/formulary.pdf">Formulary</a></li>
         </ul></td>
     </tr>
@@ -63,7 +63,7 @@ All the notes are in English, except for the [Calcolo Numerico](calcolo-numerico
         <td><a href="https://onlineservices.polimi.it/manifesti/manifesti/controller/ricerche/RicercaPerDocentiPublic.do?EVN_PRODOTTI=evento&n_docente=Matteucci%20Matteo&k_doc=104160&lang=EN&aa=2025&tab_ricerca=1" target="_blank">Matteucci Matteo</a></td>
         <td><ul>
             <li><a href="artificial-neural-networks-and-deep-learning">Course Details</a></li>
-            <li><a href="artificial-neural-networks-and-deep-learning/notes/artificial-neural-networks-and-deep-learning.pdf">PDF v0.7.1</a></li>
+            <li><a href="artificial-neural-networks-and-deep-learning/notes/artificial-neural-networks-and-deep-learning.pdf">PDF v0.7.2</a></li>
             <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-1-2025">Challenge 1 (2025)</a></li>
             <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2-2025">Challenge 2 (2025)</a></li>
             <li><a href="https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/AN2DL-Challenge-2026">Challenge (2026)</a></li>

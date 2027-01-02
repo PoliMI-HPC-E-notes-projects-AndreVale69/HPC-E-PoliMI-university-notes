@@ -2,6 +2,7 @@
 
 <h2>Table of Contents</h2>
 
+- [v1.1.2](#v112)
 - [v1.1.1](#v111)
 - [v1.1.0](#v110)
 - [v1.0.3](#v103)
@@ -23,6 +24,16 @@
 - [v0.3.0](#v030)
 - [v0.2.0](#v020)
 - [v0.1.0](#v010)
+
+--------------------
+
+### v1.1.2
+
+- correct the repeated word in the From After strategy (PR [#24](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/pull/24), closes [#7](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/issues/7)).
+- load `pict2e` explicitly for compatibility with the updated `cancel` package in TeX Live 2026 ([#4](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/issues/4)).
+- format the LaTeX sources, without changes in the PDF.
+- regenerate the PDF with the correction.
+- **First contribution:** thank you [@Viraj-Anand](https://github.com/Viraj-Anand) for your first contribution in [#24](https://github.com/PoliMI-HPC-E-notes-projects-AndreVale69/HPC-E-PoliMI-university-notes/pull/24)!
 
 --------------------
 

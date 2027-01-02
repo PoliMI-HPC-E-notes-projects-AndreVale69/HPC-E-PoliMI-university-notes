@@ -13,34 +13,34 @@ ADD.D F6, F8, F2    ; F6  $\textcolor{codegreen}{\leftarrow}$ F8 + F2
     We begin by identifying \textbf{data dependencies} (RAW, WAR, WAW) between these instructions. Let's go instruction by instruction and analyze dependencies:
     \begin{itemize}
         \item Instruction 1: \texttt{L.D F6, 34(R2)} $\rightarrow$ No dependencies, loads into \texttt{F6}.
-        
+
         \item Instruction 2: \texttt{L.D F2, 45(R3)} $\rightarrow$ No dependencies, loads into \texttt{F2}.
-        
+
         \item Instruction 3: \texttt{MUL.D F0, F2, F4}
-        \begin{itemize}
-            \item \textbf{RAW} dependency on \texttt{F2}, produced by Instr. 2
-            \item \texttt{F4} is assumed ready (not in this instruction stream)
-        \end{itemize}
-        
+            \begin{itemize}
+                \item \textbf{RAW} dependency on \texttt{F2}, produced by Instr. 2
+                \item \texttt{F4} is assumed ready (not in this instruction stream)
+            \end{itemize}
+
         \item Instruction 4: \texttt{SUB.D F8, F6, F2}
-        \begin{itemize}
-            \item \textbf{RAW} dependency on \texttt{F6}, from Instr. 1
-            \item \textbf{RAW} dependency on \texttt{F2}, from Instr. 2
-        \end{itemize}
+            \begin{itemize}
+                \item \textbf{RAW} dependency on \texttt{F6}, from Instr. 1
+                \item \textbf{RAW} dependency on \texttt{F2}, from Instr. 2
+            \end{itemize}
 
         \item Instruction 5: \texttt{DIV.D F10, F0, F6}
-        \begin{itemize}
-            \item \textbf{RAW} dependency on \texttt{F0}, from Instr. 3
-            \item \textbf{RAW} dependency on \texttt{F6}, from Instr. 1 (but will be overwritten later)
-        \end{itemize}
+            \begin{itemize}
+                \item \textbf{RAW} dependency on \texttt{F0}, from Instr. 3
+                \item \textbf{RAW} dependency on \texttt{F6}, from Instr. 1 (but will be overwritten later)
+            \end{itemize}
 
         \item Instruction 6: \texttt{ADD.D F6, F8, F2}
-        \begin{itemize}
-            \item \textbf{RAW} dependency on \texttt{F8}, from Instr. 4
-            \item \textbf{RAW} dependency on \texttt{F2}, from Instr. 2
-            \item \textbf{WAW} hazard: Instr. 1 wrote \texttt{F6}, this one \textbf{overwrites} it again.
-            \item \textbf{WAR} hazard: Instr. 5 reads \texttt{F6}, but this instruction \textbf{writes} it again.
-        \end{itemize}
+            \begin{itemize}
+                \item \textbf{RAW} dependency on \texttt{F8}, from Instr. 4
+                \item \textbf{RAW} dependency on \texttt{F2}, from Instr. 2
+                \item \textbf{WAW} hazard: Instr. 1 wrote \texttt{F6}, this one \textbf{overwrites} it again.
+                \item \textbf{WAR} hazard: Instr. 5 reads \texttt{F6}, but this instruction \textbf{writes} it again.
+            \end{itemize}
     \end{itemize}
     Some key observations:
     \begin{itemize}
@@ -48,10 +48,10 @@ ADD.D F6, F8, F2    ; F6  $\textcolor{codegreen}{\leftarrow}$ F8 + F2
         \item Instr. 3 (\texttt{MUL.D}) has to \textbf{wait for \texttt{F2}}, but \texttt{F4} is assumed ready.
         \item Instr. 4 and 5 have \textbf{multiple dependencies}, they will wait in Reservation Station (RS) until results are available.
         \item Instr. 6 creates \textbf{WAW and WAR} hazards on \texttt{F6}, this is where \textbf{Tomasulo's register renaming} shines:
-        \begin{itemize}
-            \item The second write to \texttt{F6} gets a \textbf{new tag}.
-            \item The WAR/WAW conflicts are eliminated by tracking \textbf{RS tags instead of \texttt{F6} name}.
-        \end{itemize}
+            \begin{itemize}
+                \item The second write to \texttt{F6} gets a \textbf{new tag}.
+                \item The WAR/WAW conflicts are eliminated by tracking \textbf{RS tags instead of \texttt{F6} name}.
+            \end{itemize}
     \end{itemize}
 \end{examplebox}
 
@@ -108,10 +108,10 @@ ADD.D F6, F8, F2\end{lstlisting}
     \begin{enumerate}
         \item It broadcasts $\left\langle\texttt{Tag = MUL1}, \texttt{Value = (result)}\right\rangle$
         \item The \textbf{Register File} updates:
-        \begin{itemize}
-            \item If \texttt{Qi} $=$ \texttt{MUL1} $\rightarrow$ write result into the register.
-            \item If \texttt{Qi} $\ne$ \texttt{MUL1} $\rightarrow$ skip write.
-        \end{itemize}
+            \begin{itemize}
+                \item If \texttt{Qi} $=$ \texttt{MUL1} $\rightarrow$ write result into the register.
+                \item If \texttt{Qi} $\ne$ \texttt{MUL1} $\rightarrow$ skip write.
+            \end{itemize}
         \item RSs waiting on \texttt{Qj = MUL1} or \texttt{Qk = MUL1}, grab the value.
     \end{enumerate}
     Same logic applies for \texttt{LB1}, \texttt{ADD1}, etc. \emph{Why Register Renaming Solves WAR and WAW?}
@@ -134,11 +134,11 @@ ADD.D F6, F8, F2\end{lstlisting}
         \item Every instruction output gets a \textbf{temporary, unique name}, called the \emph{Reservation Station tag}.
         \item The \textbf{Register File tracks tags}, not values, while results are still pending.
         \item When a \textbf{result is ready}:
-        \begin{enumerate}
-            \item It's broadcast with its tag
-            \item Listeners receive it
-            \item Register File updated only \textbf{if still needed}.
-        \end{enumerate}
+            \begin{enumerate}
+                \item It's broadcast with its tag
+                \item Listeners receive it
+                \item Register File updated only \textbf{if still needed}.
+            \end{enumerate}
     \end{itemize}
     This make execution:
     \begin{itemize}
@@ -213,144 +213,143 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
 
 \begin{enumerate}
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{LD F6, 34(R2)} is issued.
         \begin{itemize}
-            \item \texttt{LoadBuffer1} allocated.
-            \item \texttt{F6.Qi} $=$ \texttt{Load1}
+            \item \texttt{LD F6, 34(R2)} is issued.
+                \begin{itemize}
+                    \item \texttt{LoadBuffer1} allocated.
+                    \item \texttt{F6.Qi} $=$ \texttt{Load1}
+                \end{itemize}
+            \item Base address \texttt{R2} assumed ready $\rightarrow$ can start address calculation in next cycle.
         \end{itemize}
-        \item Base address \texttt{R2} assumed ready $\rightarrow$ can start address calculation in next cycle.
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & \hl{1}&               &               \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   &       &               &               \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   &       &               &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   &       &               &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   &       &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & \hl{1}&               &               \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   &       &               &               \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   &       &               &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   &       &               &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   &       &               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  & \hl{34}       &               & \hl{\texttt{v(R2)}}   &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}). Tracks the \textbf{status of the Load Buffer(LB)} and \textbf{Load execution units}.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  & \hl{34}       &               & \hl{\texttt{v(R2)}}   &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} &               &               &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}). Tracks the \textbf{status of the Load Buffer(LB)} and \textbf{Load execution units}.}
+        \end{table}
 
-    \newpage
+        \newpage
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{ADD1}   &               &               &                       &               \\ [.3em]
-            \texttt{ADD2}   &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{ExADD}  &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{ExADD}. Tracks the use of the \textbf{addition} arithmetic \textbf{Functional Unit} (FU).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{ADD1}   &               &               &                       &               \\ [.3em]
+                \texttt{ADD2}   &               &               &                       &               \\
+                \cmidrule{1-5}
+                \texttt{ExADD}  &               &               &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{ExADD}. Tracks the use of the \textbf{addition} arithmetic \textbf{Functional Unit} (FU).}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{MUL1}   &               &               &                       &               \\ [.3em]
-            \texttt{MUL2}   &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{ExMUL}  &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{ExMUL}. Tracks the use of the \textbf{multiplication} arithmetic \textbf{Functional Unit} (FU).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{MUL1}   &               &               &                       &               \\ [.3em]
+                \texttt{MUL2}   &               &               &                       &               \\
+                \cmidrule{1-5}
+                \texttt{ExMUL}  &               &               &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{ExMUL}. Tracks the use of the \textbf{multiplication} arithmetic \textbf{Functional Unit} (FU).}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0             & 1             & 2             & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10            & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     &               &               &               &               &               &               & \hl{\texttt{Load1}}   &               &               &               &               &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status. Shows the state of \textbf{register renaming} during execution. In other words, it shows the state of each floating-point register (\texttt{F0}-\texttt{F31}). It is a \textbf{snapshot of the \texttt{Qi} field} for each register in the floating-point register file.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0             & 1             & 2             & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10            & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     &               &               &               &               &               &               & \hl{\texttt{Load1}}   &               &               &               &               &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status. Shows the state of \textbf{register renaming} during execution. In other words, it shows the state of each floating-point register (\texttt{F0}-\texttt{F31}). It is a \textbf{snapshot of the \texttt{Qi} field} for each register in the floating-point register file.}
+        \end{table}
 
-    \newpage
+        \newpage
 
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 2
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 2
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{LD F2, 45(R3)} is issued
         \begin{itemize}
-            \item \texttt{LoadBuffer2} allocated
-            \item \texttt{F2.Qi} $=$ \texttt{Load2}
+            \item \texttt{LD F2, 45(R3)} is issued
+                \begin{itemize}
+                    \item \texttt{LoadBuffer2} allocated
+                    \item \texttt{F2.Qi} $=$ \texttt{Load2}
+                \end{itemize}
+            \item \texttt{LD F6} (Instr. 1) starts execution:
+                \begin{itemize}
+                    \item Address calculated (\texttt{R2 + 34})
+                    \item Memory load begins
+                \end{itemize}
         \end{itemize}
-        \item \texttt{LD F6} (Instr. 1) starts execution:
-        \begin{itemize}
-            \item Address calculated (\texttt{R2 + 34})
-            \item Memory load begins
-        \end{itemize}
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & \hl{2}        &               \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & \hl{2}&               &               \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   &       &               &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   &       &               &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   &       &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & \hl{2}        &               \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & \hl{2}&               &               \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   &       &               &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   &       &               &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   &       &               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  & 34            &               & \texttt{v(R2)}        &               \\ [.3em]
-            \texttt{Load2}  & \hl{45}       &               & \hl{\texttt{v(R3)}}   &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} & \hl{34}       &               & \hl{\texttt{v(R2)}}   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  & 34            &               & \texttt{v(R2)}        &               \\ [.3em]
+                \texttt{Load2}  & \hl{45}       &               & \hl{\texttt{v(R3)}}   &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} & \hl{34}       &               & \hl{\texttt{v(R2)}}   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{minipage}[t]{0.45\textwidth}
+        \begin{minipage}[t]{0.45\textwidth}
             \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
@@ -363,9 +362,9 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \bottomrule
             \end{tabular}
             \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.45\textwidth}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.45\textwidth}
             \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
@@ -378,74 +377,73 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \bottomrule
             \end{tabular}
             \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0             & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10            & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     &               &               & \hl{\texttt{Load2}}   &               &               &               & \texttt{Load1}        &               &               &               &               &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \end{minipage}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0             & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10            & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     &               &               & \hl{\texttt{Load2}}   &               &               &               & \texttt{Load1}        &               &               &               &               &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
-    \newpage
+        \newpage
 
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 3
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 3
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{MULTD F0, F2, F4} is issued
         \begin{itemize}
-            \item Reservation Station \texttt{= MUL1}
-            \item Needs:
-            \begin{itemize}
-                \item \texttt{F2} $\rightarrow$ still pending from \texttt{Load2} $\rightarrow$ \texttt{Qj = Load2}
-                \item \texttt{F4} $\rightarrow$ assumed ready $\rightarrow$ \texttt{Vk = value = v(F4)}
-            \end{itemize}
-            \item \texttt{F0.Qi} $=$ \texttt{MUL1}
+            \item \texttt{MULTD F0, F2, F4} is issued
+                \begin{itemize}
+                    \item Reservation Station \texttt{= MUL1}
+                    \item Needs:
+                        \begin{itemize}
+                            \item \texttt{F2} $\rightarrow$ still pending from \texttt{Load2} $\rightarrow$ \texttt{Qj = Load2}
+                            \item \texttt{F4} $\rightarrow$ assumed ready $\rightarrow$ \texttt{Vk = value = v(F4)}
+                        \end{itemize}
+                    \item \texttt{F0.Qi} $=$ \texttt{MUL1}
+                \end{itemize}
+            \item \texttt{LD F2} (Instr. 2) starts execution: Address calculated (\texttt{R3 + 45}); Memory load begins.
+            \item Load (\texttt{LD F6}) has a delay and is still not finished. This is important because it causes \textbf{dependent instructions to wait}. However, this is the brilliance of Tomasulo's dataflow: these \textbf{instructions don't block the pipeline}, they just \textbf{wait for the tag (\texttt{Load1}) to appear in the CDB}.
         \end{itemize}
-        \item \texttt{LD F2} (Instr. 2) starts execution: Address calculated (\texttt{R3 + 45}); Memory load begins.
-        \item Load (\texttt{LD F6}) has a delay and is still not finished. This is important because it causes \textbf{dependent instructions to wait}. However, this is the brilliance of Tomasulo's dataflow: these \textbf{instructions don't block the pipeline}, they just \textbf{wait for the tag (\texttt{Load1}) to appear in the CDB}.
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             &               \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     &               &               \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & \hl{3}&               &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   &       &               &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   &       &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             &               \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     &               &               \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & \hl{3}&               &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   &       &               &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   &       &               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  & 34            &               & \texttt{v(R2)}        &               \\ [.3em]
-            \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} & 34            &               & \texttt{v(R2)}        &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  & 34            &               & \texttt{v(R2)}        &               \\ [.3em]
+                \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} & 34            &               & \texttt{v(R2)}        &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{minipage}[t]{0.45\textwidth}
+        \begin{minipage}[t]{0.45\textwidth}
             \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
@@ -458,9 +456,9 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \bottomrule
             \end{tabular}
             \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.45\textwidth}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.45\textwidth}
             \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
@@ -473,198 +471,196 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \bottomrule
             \end{tabular}
             \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
+        \end{minipage}
 
-    \newpage
+        \newpage
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10            & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \hl{\texttt{MUL1}}    &               & \texttt{Load2}        &               &               &               & \texttt{Load1}        &               &               &               &               &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10            & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \hl{\texttt{MUL1}}    &               & \texttt{Load2}        &               &               &               & \texttt{Load1}        &               &               &               &               &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
-    \newpage
+        \newpage
 
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 4
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 4
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{SUBD  F8, F6, F2} is issued
         \begin{itemize}
-            \item Reservation Station \texttt{= SUB1}
-            \item Needs:
-            \begin{itemize}
-                \item \texttt{F6} $\rightarrow$ pending from \texttt{Load1} $\rightarrow$ \texttt{Qj = Load1}
-                
-                But the RS Load listens to the CDB for the \texttt{Load1} tag. It sees the result of the CDB broadcast and overwrites its state:
-                \begin{equation*}
-                    \Rightarrow \texttt{Qj = 0} \hspace{2em} \texttt{Vj = v(F6)}
-                \end{equation*}
-                \item \texttt{F2} $\rightarrow$ pending from \texttt{Load2} $\rightarrow$ \texttt{Qk = Load2}
-            \end{itemize}
-            \item \texttt{F8.Qi} $=$ \texttt{SUB1}
+            \item \texttt{SUBD  F8, F6, F2} is issued
+                \begin{itemize}
+                    \item Reservation Station \texttt{= SUB1}
+                    \item Needs:
+                        \begin{itemize}
+                            \item \texttt{F6} $\rightarrow$ pending from \texttt{Load1} $\rightarrow$ \texttt{Qj = Load1}
+
+                                But the RS Load listens to the CDB for the \texttt{Load1} tag. It sees the result of the CDB broadcast and overwrites its state:
+                                \begin{equation*}
+                                    \Rightarrow \texttt{Qj = 0} \hspace{2em} \texttt{Vj = v(F6)}
+                                \end{equation*}
+                            \item \texttt{F2} $\rightarrow$ pending from \texttt{Load2} $\rightarrow$ \texttt{Qk = Load2}
+                        \end{itemize}
+                    \item \texttt{F8.Qi} $=$ \texttt{SUB1}
+                \end{itemize}
+            \item No execution start yet for \texttt{MUL} or \texttt{SUB}, still waiting on operands. BUT, the result of loading the first instruction (value from memory) is sent on the Common Data Bus (CDB). And the \texttt{SUB} instruction has grabbed it and is now ready to start executing.
         \end{itemize}
-        \item No execution start yet for \texttt{MUL} or \texttt{SUB}, still waiting on operands. BUT, the result of loading the first instruction (value from memory) is sent on the Common Data Bus (CDB). And the \texttt{SUB} instruction has grabbed it and is now ready to start executing.
-    \end{itemize}
-    Also, in the register result status table, we insert the value of \texttt{F6} (\texttt{v(F6)}) instead of leaving the \texttt{Load1} tag. This is because the CDB sends the result to all listeners.
+        Also, in the register result status table, we insert the value of \texttt{F6} (\texttt{v(F6)}) instead of leaving the \texttt{Load1} tag. This is because the CDB sends the result to all listeners.
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & \hl{4}        \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     &               &               \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   &\hl{4} &               &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   &       &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & \hl{4}        \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     &               &               \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   &\hl{4} &               &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  &       &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   &       &               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  & 34            &               & \texttt{v(R2)}        &               \\ [.3em]
-            \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} & 34            &               & \texttt{v(R2)}        &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  & 34            &               & \texttt{v(R2)}        &               \\ [.3em]
+                \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} & 34            &               & \texttt{v(R2)}        &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
-            \midrule
-            \texttt{ADD1}   & \hl{\texttt{v(F6)}}   & $\cancelto{0}{\texttt{Load1}}$    &                       & \hl{\texttt{Load2}}   \\ [.3em]
-            \texttt{ADD2}   &                       &                                   &                       &                       \\
-            \cmidrule{1-5}
-            \texttt{ExADD}  &                       &                                   &                       &                       \\
-            \bottomrule
-        \end{tabular}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{table}
-    
-    \newpage
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                \midrule
+                \texttt{ADD1}   & \hl{\texttt{v(F6)}}   & $\cancelto{0}{\texttt{Load1}}$    &                       & \hl{\texttt{Load2}}   \\ [.3em]
+                \texttt{ADD2}   &                       &                                   &                       &                       \\
+                \cmidrule{1-5}
+                \texttt{ExADD}  &                       &                                   &                       &                       \\
+                \bottomrule
+            \end{tabular}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{MUL1}   &               & \texttt{Load2}        & \texttt{v(F4)}        &               \\ [.3em]
-            \texttt{MUL2}   &               &                       &                       &               \\
-            \cmidrule{1-5}
-            \texttt{ExMUL}  &               &                       &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{table}
+        \newpage
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10            & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{Load2}        &               &               &               & \hl{\texttt{v(F6)}}   &               & \hl{\texttt{ADD1}}    &               &               &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{MUL1}   &               & \texttt{Load2}        & \texttt{v(F4)}        &               \\ [.3em]
+                \texttt{MUL2}   &               &                       &                       &               \\
+                \cmidrule{1-5}
+                \texttt{ExMUL}  &               &                       &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{table}
 
-    \newpage
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10            & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{Load2}        &               &               &               & \hl{\texttt{v(F6)}}   &               & \hl{\texttt{ADD1}}    &               &               &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
+        \newpage
 
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 5
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 5
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{DIVD F10, F0, F6} is issued
         \begin{itemize}
-            \item Reservation Station \texttt{= DIV1}
-            \item Needs:
-            \begin{itemize}
-                \item \texttt{F0} $\rightarrow$ pending from \texttt{MUL1} $\rightarrow$ \texttt{Qj = MUL1}
-                \item \texttt{F6} is available thanks to the CDB
-            \end{itemize}
-            \item \texttt{F10.Qi} $=$ \texttt{DIV1}
+            \item \texttt{DIVD F10, F0, F6} is issued
+                \begin{itemize}
+                    \item Reservation Station \texttt{= DIV1}
+                    \item Needs:
+                        \begin{itemize}
+                            \item \texttt{F0} $\rightarrow$ pending from \texttt{MUL1} $\rightarrow$ \texttt{Qj = MUL1}
+                            \item \texttt{F6} is available thanks to the CDB
+                        \end{itemize}
+                    \item \texttt{F10.Qi} $=$ \texttt{DIV1}
+                \end{itemize}
+            \item \texttt{LD F2} (Instr. 2) starts execution:
+                \begin{itemize}
+                    \item Addressed calculated (\texttt{R3 + 45})
+                    \item Memory load begins
+                \end{itemize}
         \end{itemize}
-        \item \texttt{LD F2} (Instr. 2) starts execution:
-        \begin{itemize}
-            \item Addressed calculated (\texttt{R3 + 45})
-            \item Memory load begins
-        \end{itemize}
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & \hl{5}        &               \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     &               &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & \hl{5}&               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   &       &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & \hl{5}        &               \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     &               &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & \hl{5}&               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   &       &               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} & \hl{45}       &               & \hl{\texttt{v(R3)}}   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} & \hl{45}       &               & \hl{\texttt{v(R3)}}   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{minipage}[t]{0.45\textwidth}
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
-            \midrule
-            \texttt{ADD1}   & \texttt{v(F6)}        &                                   &                       & \texttt{Load2}        \\ [.3em]
-            \texttt{ADD2}   &                       &                                   &                       &                       \\
-            \cmidrule{1-5}
-            \texttt{ExADD}  &                       &                                   &                       &                       \\
-            \bottomrule
-        \end{tabular}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.45\textwidth}
+        \begin{minipage}[t]{0.45\textwidth}
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                \midrule
+                \texttt{ADD1}   & \texttt{v(F6)}        &                                   &                       & \texttt{Load2}        \\ [.3em]
+                \texttt{ADD2}   &                       &                                   &                       &                       \\
+                \cmidrule{1-5}
+                \texttt{ExADD}  &                       &                                   &                       &                       \\
+                \bottomrule
+            \end{tabular}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.45\textwidth}
             \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
@@ -677,97 +673,96 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \bottomrule
             \end{tabular}
             \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
+        \end{minipage}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{Load2}        &               &               &               & \texttt{v(F6)}        &               & \texttt{ADD1} &               & \hl{\texttt{MUL2}}    &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{Load2}        &               &               &               & \texttt{v(F6)}        &               & \texttt{ADD1} &               & \hl{\texttt{MUL2}}    &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
-    \newpage
+        \newpage
 
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 6
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 6
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{ADDD F6, F8, F2} is issued
         \begin{itemize}
-            \item Reservation Station \texttt{= ADD2}
-            \item Needs:
-            \begin{itemize}
-                \item \texttt{F8} $\rightarrow$ pending from \texttt{ADD1} (\texttt{SUB1}) $\rightarrow$ \texttt{Qj = ADD1}
-                \item \texttt{F2} $\rightarrow$ pending from \texttt{Load2} $\rightarrow$ \texttt{Qk = Load2}
-            \end{itemize}
-            \item \texttt{F6.Qi} $= \cancelto{\texttt{ADD2}}{\texttt{Load1}}$
+            \item \texttt{ADDD F6, F8, F2} is issued
+                \begin{itemize}
+                    \item Reservation Station \texttt{= ADD2}
+                    \item Needs:
+                        \begin{itemize}
+                            \item \texttt{F8} $\rightarrow$ pending from \texttt{ADD1} (\texttt{SUB1}) $\rightarrow$ \texttt{Qj = ADD1}
+                            \item \texttt{F2} $\rightarrow$ pending from \texttt{Load2} $\rightarrow$ \texttt{Qk = Load2}
+                        \end{itemize}
+                    \item \texttt{F6.Qi} $= \cancelto{\texttt{ADD2}}{\texttt{Load1}}$
+                \end{itemize}
+            \item \textbf{WAR on \texttt{F6} has been eliminated}:
+                \begin{itemize}
+                    \item Tomasulo \textbf{renames the destination register} of the \texttt{ADDD} instruction: \texttt{F6} will now be written by \texttt{ADD2}, not by \texttt{Load1} (cycle 1).
+                    \item But crucially, \texttt{DIVD} was issued \textbf{earlier} (previous cycle); it already read \texttt{F6}'s value from the Reservation Station of the \texttt{Load1}. It stored that value in \texttt{Vk} inside its RS (tag \texttt{MUL2}).
+                    \item So even though \texttt{ADDD} will \textbf{overwrite} \texttt{F6} \textbf{later}, it doesn't matter: \texttt{DIVD} already took what it needed and moved on.
+                \end{itemize}
+                The same rule is applied to \texttt{SUBD}.
         \end{itemize}
-        \item \textbf{WAR on \texttt{F6} has been eliminated}:
-        \begin{itemize}
-            \item Tomasulo \textbf{renames the destination register} of the \texttt{ADDD} instruction: \texttt{F6} will now be written by \texttt{ADD2}, not by \texttt{Load1} (cycle 1).
-            \item But crucially, \texttt{DIVD} was issued \textbf{earlier} (previous cycle); it already read \texttt{F6}'s value from the Reservation Station of the \texttt{Load1}. It stored that value in \texttt{Vk} inside its RS (tag \texttt{MUL2}).
-            \item So even though \texttt{ADDD} will \textbf{overwrite} \texttt{F6} \textbf{later}, it doesn't matter: \texttt{DIVD} already took what it needed and moved on.
-        \end{itemize}
-        The same rule is applied to \texttt{SUBD}.
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             &               \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     &               &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & \hl{6}&               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             &               \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     &               &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & \hl{6}&               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} & 45            &               & \texttt{v(R3)}        &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} & 45            &               & \texttt{v(R3)}        &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \newpage
+        \newpage
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
-            \midrule
-            \texttt{ADD1}   & \texttt{v(F6)}        &                                   &                       & \texttt{Load2}        \\ [.3em]
-            \texttt{ADD2}   &                       & \hl{\texttt{ADD1}}                &                       & \hl{\texttt{Load2}}   \\
-            \cmidrule{1-5}
-            \texttt{ExADD}  &                       &                                   &                       &                       \\
-            \bottomrule
-        \end{tabular}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{table}
-    
-    \begin{table}[!htp]
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                \midrule
+                \texttt{ADD1}   & \texttt{v(F6)}        &                                   &                       & \texttt{Load2}        \\ [.3em]
+                \texttt{ADD2}   &                       & \hl{\texttt{ADD1}}                &                       & \hl{\texttt{Load2}}   \\
+                \cmidrule{1-5}
+                \texttt{ExADD}  &                       &                                   &                       &                       \\
+                \bottomrule
+            \end{tabular}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{table}
+
+        \begin{table}[!htp]
             \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
@@ -780,92 +775,91 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \bottomrule
             \end{tabular}
             \captionof*{table}{\texttt{ExMUL}.}
-    \end{table}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{Load2}        &               &               &               & \hl{\texttt{ADD2}}    &               & \texttt{ADD1} &               & \texttt{MUL2}         &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{Load2}        &               &               &               & \hl{\texttt{ADD2}}    &               & \texttt{ADD1} &               & \texttt{MUL2}         &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
-    \newpage
+        \newpage
 
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 7
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 7
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{LD F2} \textbf{completes execution}. It \textbf{broadcasts its result} (value of \texttt{F2}) via the Common Data Bus (CDB). \textbf{Forwarding} takes place to both:
         \begin{itemize}
-            \item \textbf{Register File}: if \texttt{Qi = Load2}, then \texttt{F2 = value} $\Rightarrow$ \texttt{Qi = 0}
-            \item \textbf{Reservation Stations}:
-            \begin{itemize}
-                \item \texttt{MULD} (\texttt{MUL1}): \texttt{Qj = Load2} $\rightarrow$ now \texttt{Vj = v(F2)} and \texttt{Qj = 0}
-                \item \texttt{SUBD} (\texttt{ADD1}): \texttt{Qk = Load2} $\rightarrow$ now \texttt{Vk = v(F2)} and \texttt{Qk = 0}
-                \item \texttt{ADDD} (\texttt{ADD2}): \texttt{Qk = Load2} $\rightarrow$ now \texttt{Vk = v(F2)} and \texttt{Qk = 0}
-            \end{itemize}
+            \item \texttt{LD F2} \textbf{completes execution}. It \textbf{broadcasts its result} (value of \texttt{F2}) via the Common Data Bus (CDB). \textbf{Forwarding} takes place to both:
+                \begin{itemize}
+                    \item \textbf{Register File}: if \texttt{Qi = Load2}, then \texttt{F2 = value} $\Rightarrow$ \texttt{Qi = 0}
+                    \item \textbf{Reservation Stations}:
+                        \begin{itemize}
+                            \item \texttt{MULD} (\texttt{MUL1}): \texttt{Qj = Load2} $\rightarrow$ now \texttt{Vj = v(F2)} and \texttt{Qj = 0}
+                            \item \texttt{SUBD} (\texttt{ADD1}): \texttt{Qk = Load2} $\rightarrow$ now \texttt{Vk = v(F2)} and \texttt{Qk = 0}
+                            \item \texttt{ADDD} (\texttt{ADD2}): \texttt{Qk = Load2} $\rightarrow$ now \texttt{Vk = v(F2)} and \texttt{Qk = 0}
+                        \end{itemize}
+                \end{itemize}
+            \item[\textcolor{Red2}{\faIcon{times}}] \texttt{DIVD  F10, F0, F6} still waiting. Needs \texttt{F0}, which is being computed by \texttt{MULD} (\texttt{Tag = MUL1}). Can't execute yet.
+            \item[\textcolor{Red2}{\faIcon{times}}] \texttt{ADDD  F6, F8, F2} still waiting. Needs \texttt{F0}, but still waiting on \texttt{F8}, \texttt{tag = ADD1} (result of \texttt{SUBD}).
         \end{itemize}
-        \item[\textcolor{Red2}{\faIcon{times}}] \texttt{DIVD  F10, F0, F6} still waiting. Needs \texttt{F0}, which is being computed by \texttt{MULD} (\texttt{Tag = MUL1}). Can't execute yet.
-        \item[\textcolor{Red2}{\faIcon{times}}] \texttt{ADDD  F6, F8, F2} still waiting. Needs \texttt{F0}, but still waiting on \texttt{F8}, \texttt{tag = ADD1} (result of \texttt{SUBD}).
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & \hl{7}        \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     &               &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & \hl{7}        \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     &               &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     &               &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     &               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} & 45            &               & \texttt{v(R3)}        &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  & 45            &               & \texttt{v(R3)}        &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} & 45            &               & \texttt{v(R3)}        &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
-            \midrule
-            \texttt{ADD1}   & \texttt{v(F6)}        &                                   & \hl{\texttt{v(F2)}}   &                       \\ [.3em]
-            \texttt{ADD2}   &                       & \texttt{ADD1}                     & \hl{\texttt{v(F2)}}   &                       \\
-            \cmidrule{1-5}
-            \texttt{ExADD}  &                       &                                   &                       &                       \\
-            \bottomrule
-        \end{tabular}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                \midrule
+                \texttt{ADD1}   & \texttt{v(F6)}        &                                   & \hl{\texttt{v(F2)}}   &                       \\ [.3em]
+                \texttt{ADD2}   &                       & \texttt{ADD1}                     & \hl{\texttt{v(F2)}}   &                       \\
+                \cmidrule{1-5}
+                \texttt{ExADD}  &                       &                                   &                       &                       \\
+                \bottomrule
+            \end{tabular}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{table}
 
-    \newpage
-    
-    \begin{table}[!htp]
+        \newpage
+
+        \begin{table}[!htp]
             \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
@@ -878,474 +872,656 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \bottomrule
             \end{tabular}
             \captionof*{table}{\texttt{ExMUL}.}
-    \end{table}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \hl{\texttt{v(F2)}}   &               &               &               & \texttt{ADD2}         &               & \texttt{ADD1} &               & \texttt{MUL2}         &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \hl{\texttt{v(F2)}}   &               &               &               & \texttt{ADD2}         &               & \texttt{ADD1} &               & \texttt{MUL2}         &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
-    \newpage
+        \newpage
 
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 8
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 8
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{MULTD F0, F2, F4} \textbf{starts execution} in \texttt{MUL1}:
         \begin{itemize}
-            \item It was waiting on \texttt{F2} (now received via CDB) and \texttt{F4} was already ready
-            \item Now: \texttt{Qj = 0}, \texttt{Qk = 0} $\rightarrow$ \faIcon{check} ready to execute
-            \item Executing in \texttt{MUL1} Functional Unit
+            \item \texttt{MULTD F0, F2, F4} \textbf{starts execution} in \texttt{MUL1}:
+                \begin{itemize}
+                    \item It was waiting on \texttt{F2} (now received via CDB) and \texttt{F4} was already ready
+                    \item Now: \texttt{Qj = 0}, \texttt{Qk = 0} $\rightarrow$ \faIcon{check} ready to execute
+                    \item Executing in \texttt{MUL1} Functional Unit
+                \end{itemize}
+            \item \texttt{SUBD F8, F6, F2} \textbf{starts execution} in \texttt{ADD1}:
+                \begin{itemize}
+                    \item \texttt{F6} was already ready from Cycle 4 (CDB)
+                    \item \texttt{F2} now arrives, both operands are ready
+                    \item Executing in \texttt{ADD1} Functional Unit
+                \end{itemize}
         \end{itemize}
-        \item \texttt{SUBD F8, F6, F2} \textbf{starts execution} in \texttt{ADD1}:
-        \begin{itemize}
-            \item \texttt{F6} was already ready from Cycle 4 (CDB)
-            \item \texttt{F2} now arrives, both operands are ready
-            \item Executing in \texttt{ADD1} Functional Unit
-        \end{itemize}
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     & \hl{8}        &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     & \hl{8}        &               \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
-
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
                 \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                Instruction                 & Issue & Start Execute & Write Result  \\
                 \midrule
-                \texttt{ADD1}   & \texttt{v(F6)}        &                                   & \texttt{v(F2)}        &                       \\ [.3em]
-                \texttt{ADD2}   &                       & \texttt{ADD1}                     & \texttt{v(F2)}        &                       \\
-                \cmidrule{1-5}
-                \texttt{ExADD}  & \hl{\texttt{v(F6)}}   &                                   & \hl{\texttt{v(F2)}}   &                       \\
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     & \hl{8}        &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     & \hl{8}        &               \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     &               &               \\
                 \bottomrule
             \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+            \caption*{Instruction status.}
+        \end{table}
+
+        \begin{table}[!htp]
+            \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
                 \midrule
-                \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
-                \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
                 \cmidrule{1-5}
-                \texttt{ExMUL}  & \hl{\texttt{v(F2)}}   &                       & \hl{\texttt{v(F4)}}   &               \\
+                \texttt{EXLoad} &               &               &                       &               \\
                 \bottomrule
             \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \texttt{ADD2}         &               & \texttt{ADD1} &               & \texttt{MUL2}         &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                    \midrule
+                    \texttt{ADD1}   & \texttt{v(F6)}        &                                   & \texttt{v(F2)}        &                       \\ [.3em]
+                    \texttt{ADD2}   &                       & \texttt{ADD1}                     & \texttt{v(F2)}        &                       \\
+                    \cmidrule{1-5}
+                    \texttt{ExADD}  & \hl{\texttt{v(F6)}}   &                                   & \hl{\texttt{v(F2)}}   &                       \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                    \midrule
+                    \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
+                    \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
+                    \cmidrule{1-5}
+                    \texttt{ExMUL}  & \hl{\texttt{v(F2)}}   &                       & \hl{\texttt{v(F4)}}   &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{minipage}
 
-    \newpage
-    \setcounter{enumi}{9}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8             & 9             & 10                    & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \texttt{ADD2}         &               & \texttt{ADD1} &               & \texttt{MUL2}         &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
+        \newpage
+        \setcounter{enumi}{9}
 
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 10
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 10
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{SUBD F8, F6, F2} \textbf{finishes execution and writes result}:
         \begin{itemize}
-            \item The result of \texttt{F8 = F6 - F2} is now available
-            \item \textbf{Broadcasts on the CDB}:
-            \begin{itemize}
-                \item \texttt{Tag = ADD1} (RS that held \texttt{SUBD})
-                \item \texttt{Value = } result of \texttt{F6 - F2}
-            \end{itemize}
+            \item \texttt{SUBD F8, F6, F2} \textbf{finishes execution and writes result}:
+                \begin{itemize}
+                    \item The result of \texttt{F8 = F6 - F2} is now available
+                    \item \textbf{Broadcasts on the CDB}:
+                        \begin{itemize}
+                            \item \texttt{Tag = ADD1} (RS that held \texttt{SUBD})
+                            \item \texttt{Value = } result of \texttt{F6 - F2}
+                        \end{itemize}
+                \end{itemize}
+            \item Forwarding from CDB occurs:
+                \begin{itemize}
+                    \item \textbf{Register File}:
+                        \begin{itemize}
+                            \item \texttt{F8.Qi == ADD1}, then write result in \texttt{F8} and set \texttt{F8.Qi = 0}
+                        \end{itemize}
+                    \item \textbf{Reservation Stations}:
+                        \begin{itemize}
+                            \item \texttt{ADDD F6, F8, F2} is waiting for \texttt{F8};
+                            \item If \texttt{Qj == ADD1}, then \texttt{Vj = v(F8)} and \texttt{Qj = 0}
+                        \end{itemize}
+                \end{itemize}
+            \item The current execution \texttt{MULD} is still running (latency is 10 cycles) and will finish around cycle 17.
         \end{itemize}
-        \item Forwarding from CDB occurs:
+
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     & 8             &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     & 8             & \hl{10}       \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     &               &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
+
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} &               &               &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
+
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                    \midrule
+                    \texttt{ADD1}   & \texttt{v(F6)}        &                                   & \texttt{v(F2)}        &                       \\ [.3em]
+                    \texttt{ADD2}   & \hl{\texttt{v(F8)}}   &                                   & \texttt{v(F2)}        &                       \\
+                    \cmidrule{1-5}
+                    \texttt{ExADD}  & \texttt{v(F6)}        &                                   & \texttt{v(F2)}        &                       \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                    \midrule
+                    \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
+                    \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
+                    \cmidrule{1-5}
+                    \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{minipage}
+
+        \newpage
+
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \texttt{ADD2}         &               & \hl{\texttt{v(F8)}}   &               & \texttt{MUL2}         &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
+
+        \newpage
+
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 11
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    \item \textbf{Cycle \theenumi}
         \begin{itemize}
-            \item \textbf{Register File}:
-            \begin{itemize}
-                \item \texttt{F8.Qi == ADD1}, then write result in \texttt{F8} and set \texttt{F8.Qi = 0}
-            \end{itemize}
-            \item \textbf{Reservation Stations}:
-            \begin{itemize}
-                \item \texttt{ADDD F6, F8, F2} is waiting for \texttt{F8};
-                \item If \texttt{Qj == ADD1}, then \texttt{Vj = v(F8)} and \texttt{Qj = 0}
-            \end{itemize}
+            \item \texttt{ADDD  F6, F8, F2} \textbf{starts execution}.
+            \item \texttt{MULTD F0, F2, F4} continues execution.
+            \item \texttt{DIVD} still waiting.
         \end{itemize}
-        \item The current execution \texttt{MULD} is still running (latency is 10 cycles) and will finish around cycle 17.
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     & 8             &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     & 8             & \hl{10}       \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     &               &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
-
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
                 \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                Instruction                 & Issue & Start Execute & Write Result  \\
                 \midrule
-                \texttt{ADD1}   & \texttt{v(F6)}        &                                   & \texttt{v(F2)}        &                       \\ [.3em]
-                \texttt{ADD2}   & \hl{\texttt{v(F8)}}   &                                   & \texttt{v(F2)}        &                       \\
-                \cmidrule{1-5}
-                \texttt{ExADD}  & \texttt{v(F6)}        &                                   & \texttt{v(F2)}        &                       \\
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     & 8             &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     & \hl{11}       &               \\
                 \bottomrule
             \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+            \caption*{Instruction status.}
+        \end{table}
+
+        \begin{table}[!htp]
+            \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
                 \midrule
-                \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
-                \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
                 \cmidrule{1-5}
-                \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
+                \texttt{EXLoad} &               &               &                       &               \\
                 \bottomrule
             \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \newpage
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                    \midrule
+                    \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
+                    \texttt{ADD2}   & \texttt{v(F8)}        &                                   & \texttt{v(F2)}        &                       \\
+                    \cmidrule{1-5}
+                    \texttt{ExADD}  & \hl{\texttt{v(F8)}}   &                                   & \hl{\texttt{v(F2)}}   &                       \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                    \midrule
+                    \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
+                    \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
+                    \cmidrule{1-5}
+                    \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{minipage}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \texttt{ADD2}         &               & \hl{\texttt{v(F8)}}   &               & \texttt{MUL2}         &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \texttt{ADD2}         &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
-    \newpage
+        \newpage
+        \setcounter{enumi}{12}
 
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 11
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 13
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{ADDD  F6, F8, F2} \textbf{starts execution}.
-        \item \texttt{MULTD F0, F2, F4} continues execution.
-        \item \texttt{DIVD} still waiting.
-    \end{itemize}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     & 8             &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     & \hl{11}       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
-
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
-                \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
-                \midrule
-                \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
-                \texttt{ADD2}   & \texttt{v(F8)}        &                                   & \texttt{v(F2)}        &                       \\
-                \cmidrule{1-5}
-                \texttt{ExADD}  & \hl{\texttt{v(F8)}}   &                                   & \hl{\texttt{v(F2)}}   &                       \\
-                \bottomrule
-            \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
-                \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
-                \midrule
-                \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
-                \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
-                \cmidrule{1-5}
-                \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
-                \bottomrule
-            \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \texttt{ADD2}         &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
-
-    \newpage
-    \setcounter{enumi}{12}
-
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 13
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{ADDD  F6, F8, F2} \textbf{completes execution and write result}.
-        \item \textbf{WAW hazard on \texttt{F6} is avoided}:
         \begin{itemize}
-            \item \texttt{LD F6, 34(R2)} originally wrote to \texttt{F6} $\rightarrow$ \texttt{F6.Qi = Load1}
-            \item \texttt{ADDD F6, F8, F2} overwrites \texttt{F6} $\rightarrow$ \texttt{F6.Qi = ADD2}
-            \item But \texttt{DIVD}, which uses \texttt{F6}, was issued in cycle 5:
-            \begin{itemize}
-                \item It read the \textbf{value of} \texttt{F6} at that time from \texttt{Load 1}
-                \item It stored it into its reservation station
-                \item So even if \texttt{F6} gets overwritten later by \texttt{ADDD}, it doesn't matter
-                \item \texttt{DIVD} already has the value it needed
-            \end{itemize}
+            \item \texttt{ADDD  F6, F8, F2} \textbf{completes execution and write result}.
+            \item \textbf{WAW hazard on \texttt{F6} is avoided}:
+                \begin{itemize}
+                    \item \texttt{LD F6, 34(R2)} originally wrote to \texttt{F6} $\rightarrow$ \texttt{F6.Qi = Load1}
+                    \item \texttt{ADDD F6, F8, F2} overwrites \texttt{F6} $\rightarrow$ \texttt{F6.Qi = ADD2}
+                    \item But \texttt{DIVD}, which uses \texttt{F6}, was issued in cycle 5:
+                        \begin{itemize}
+                            \item It read the \textbf{value of} \texttt{F6} at that time from \texttt{Load 1}
+                            \item It stored it into its reservation station
+                            \item So even if \texttt{F6} gets overwritten later by \texttt{ADDD}, it doesn't matter
+                            \item \texttt{DIVD} already has the value it needed
+                        \end{itemize}
+                \end{itemize}
         \end{itemize}
-    \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     & 8             &               \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     & 11            & \hl{13}       \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
-
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
                 \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                Instruction                 & Issue & Start Execute & Write Result  \\
                 \midrule
-                \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
-                \texttt{ADD2}   & \texttt{v(F8)}        &                                   & \texttt{v(F2)}        &                       \\
-                \cmidrule{1-5}
-                \texttt{ExADD}  & \texttt{v(F8)}        &                                   & \texttt{v(F2)}        &                       \\
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     & 8             &               \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     & 11            & \hl{13}       \\
                 \bottomrule
             \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+            \caption*{Instruction status.}
+        \end{table}
+
+        \begin{table}[!htp]
+            \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
                 \midrule
-                \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
-                \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
                 \cmidrule{1-5}
-                \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
+                \texttt{EXLoad} &               &               &                       &               \\
                 \bottomrule
             \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-            \toprule
-            RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
-            \midrule
-            \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \hl{\texttt{v(F6)}}   &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                    \midrule
+                    \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
+                    \texttt{ADD2}   & \texttt{v(F8)}        &                                   & \texttt{v(F2)}        &                       \\
+                    \cmidrule{1-5}
+                    \texttt{ExADD}  & \texttt{v(F8)}        &                                   & \texttt{v(F2)}        &                       \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                    \midrule
+                    \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
+                    \texttt{MUL2}   &                       & \texttt{MUL1}         & \texttt{v(F6)}        &               \\
+                    \cmidrule{1-5}
+                    \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{minipage}
 
-    \newpage
-    \setcounter{enumi}{17}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                \toprule
+                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
+                \midrule
+                \texttt{Qi}     & \texttt{MUL1}         &               & \texttt{v(F2)}        &               &               &               & \hl{\texttt{v(F6)}}   &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Register Result Status.}
+        \end{table}
 
+        \newpage
+        \setcounter{enumi}{17}
 
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 18
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 18
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{MULTD F0, F2, F4} \textbf{completes execution}. Executed in \texttt{MUL1} from cycle 8 to 18 (10 cycles total latency) and now broadcasts result on the Common Data Bus (CDB).
-        \item \texttt{DIVD} is waiting for \texttt{F0}, but it is \textbf{now fully ready to start execution in the next cycle}.
-    \end{itemize}
+        \begin{itemize}
+            \item \texttt{MULTD F0, F2, F4} \textbf{completes execution}. Executed in \texttt{MUL1} from cycle 8 to 18 (10 cycles total latency) and now broadcasts result on the Common Data Bus (CDB).
+            \item \texttt{DIVD} is waiting for \texttt{F0}, but it is \textbf{now fully ready to start execution in the next cycle}.
+        \end{itemize}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     & 8             & \hl{18}       \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     & 11            & 13            \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     & 8             & \hl{18}       \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     &               &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     & 11            & 13            \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} &               &               &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
 
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                    \midrule
+                    \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
+                    \texttt{ADD2}   &                       &                                   &                       &                       \\
+                    \cmidrule{1-5}
+                    \texttt{ExADD}  &                       &                                   &                       &                       \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                    \midrule
+                    \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
+                    \texttt{MUL2}   & \hl{\texttt{v(F0)}}   &                       & \texttt{v(F6)}        &               \\
+                    \cmidrule{1-5}
+                    \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{minipage}
+
+        \begin{table}[!htp]
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                    \toprule
+                    RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
+                    \midrule
+                    \texttt{Qi}     & \hl{\texttt{v(F0)}}   &               & \texttt{v(F2)}        &               &               &               & \texttt{v(F6)}        &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \caption*{Register Result Status.}
+        \end{table}
+
+        \newpage
+
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 19
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    \item \textbf{Cycle \theenumi}
+        \begin{itemize}
+            \item \texttt{DIVD F10, F0, F6} \textbf{begins execution in} \texttt{MUL2}.
+            \item Division latency is not shown, but based on typical values in FP pipelines (and possibly earlier context), it may be \textbf{up to 20 cycles}. Therefore, \texttt{DIVD} will likely finish in a later cycle (e.g., $38+$ depending on design).
+        \end{itemize}
+
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     & 8             & 18            \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     & \hl{19}       &               \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     & 11            & 13            \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
+
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} &               &               &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
+
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
+                    \midrule
+                    \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
+                    \texttt{ADD2}   &                       &                                   &                       &                       \\
+                    \cmidrule{1-5}
+                    \texttt{ExADD}  &                       &                                   &                       &                       \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c @{}}
+                    \toprule
+                    Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
+                    \midrule
+                    \texttt{MUL1}   &                       &                       &                       &               \\ [.3em]
+                    \texttt{MUL2}   & \texttt{v(F0)}        &                       & \texttt{v(F6)}        &               \\
+                    \cmidrule{1-5}
+                    \texttt{ExMUL}  & \hl{\texttt{v(F0)}}   &                       & \hl{\texttt{v(F6)}}   &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{minipage}
+
+        \begin{table}[!htp]
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                    \toprule
+                    RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
+                    \midrule
+                    \texttt{Qi}     & \texttt{v(F0)}        &               & \texttt{v(F2)}        &               &               &               & \texttt{v(F6)}        &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \caption*{Register Result Status.}
+        \end{table}
+
+        \newpage
+        \setcounter{enumi}{58}
+
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        % Cycle 59
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    \item \textbf{Cycle \theenumi}
+        \begin{itemize}
+            \item \texttt{DIVD F10, F0, F6} \textbf{completes execution and writes result} after a long 40-cycle latency.
+            \item All instructions have issued, executed and written their results. No hazards occured, and Tomasulo's algorithm correctly handled:
+                \begin{itemize}[label=\textcolor{Green3}{\faIcon{check-circle}}]
+                    \item RAW (by waiting with tags).
+                    \item WAR and WAW (by renaming registers with \texttt{Qi}, \texttt{Qj}, \texttt{Qk}).
+                    \item Long execution delays (like the 40-cycle \texttt{DIVD}) without blocking unrelated instructions.
+                \end{itemize}
+        \end{itemize}
+
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c @{}}
+                \toprule
+                Instruction                 & Issue & Start Execute & Write Result  \\
+                \midrule
+                \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
+                \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
+                \texttt{MULTD F0, F2, F4}   & 3     & 8             & 18            \\ [.3em]
+                \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
+                \texttt{DIVD  F10, F0, F6}  & 5     & 19            & \hl{59}       \\ [.3em]
+                \texttt{ADDD  F6, F8, F2}   & 6     & 11            & 13            \\
+                \bottomrule
+            \end{tabular}
+            \caption*{Instruction status.}
+        \end{table}
+
+        \begin{table}[!htp]
+            \centering
+            \begin{tabular}{@{} l | c c c c @{}}
+                \toprule
+                Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
+                \midrule
+                \texttt{Load1}  &               &               &                       &               \\ [.3em]
+                \texttt{Load2}  &               &               &                       &               \\
+                \cmidrule{1-5}
+                \texttt{EXLoad} &               &               &                       &               \\
+                \bottomrule
+            \end{tabular}
+            \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
+        \end{table}
+
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
                 Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
@@ -1356,200 +1532,11 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \texttt{ExADD}  &                       &                                   &                       &                       \\
                 \bottomrule
             \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
-                \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
-                \midrule
-                \texttt{MUL1}   & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\ [.3em]
-                \texttt{MUL2}   & \hl{\texttt{v(F0)}}   &                       & \texttt{v(F6)}        &               \\
-                \cmidrule{1-5}
-                \texttt{ExMUL}  & \texttt{v(F2)}        &                       & \texttt{v(F4)}        &               \\
-                \bottomrule
-            \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-                \toprule
-                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
-                \midrule
-                \texttt{Qi}     & \hl{\texttt{v(F0)}}   &               & \texttt{v(F2)}        &               &               &               & \texttt{v(F6)}        &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
-                \bottomrule
-            \end{tabular}   
-        \end{adjustbox}
-        \caption*{Register Result Status.}
-    \end{table}
-
-    \newpage
-
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 19
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{DIVD F10, F0, F6} \textbf{begins execution in} \texttt{MUL2}.
-        \item Division latency is not shown, but based on typical values in FP pipelines (and possibly earlier context), it may be \textbf{up to 20 cycles}. Therefore, \texttt{DIVD} will likely finish in a later cycle (e.g., $38+$ depending on design).
-    \end{itemize}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     & 8             & 18            \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     & \hl{19}       &               \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     & 11            & 13            \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
-
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
-                \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
-                \midrule
-                \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
-                \texttt{ADD2}   &                       &                                   &                       &                       \\
-                \cmidrule{1-5}
-                \texttt{ExADD}  &                       &                                   &                       &                       \\
-                \bottomrule
-            \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c @{}}
-                \toprule
-                Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
-                \midrule
-                \texttt{MUL1}   &                       &                       &                       &               \\ [.3em]
-                \texttt{MUL2}   & \texttt{v(F0)}        &                       & \texttt{v(F6)}        &               \\
-                \cmidrule{1-5}
-                \texttt{ExMUL}  & \hl{\texttt{v(F0)}}   &                       & \hl{\texttt{v(F6)}}   &               \\
-                \bottomrule
-            \end{tabular}
-        \end{adjustbox}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-                \toprule
-                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
-                \midrule
-                \texttt{Qi}     & \texttt{v(F0)}        &               & \texttt{v(F2)}        &               &               &               & \texttt{v(F6)}        &               & \texttt{v(F8)}        &               & \texttt{MUL2}         &                   &               \\
-                \bottomrule
-            \end{tabular}   
-        \end{adjustbox}
-        \caption*{Register Result Status.}
-    \end{table}
-
-    \newpage
-    \setcounter{enumi}{58}
-
-
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    % Cycle 59
-    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    \item \textbf{Cycle \theenumi}
-    \begin{itemize}
-        \item \texttt{DIVD F10, F0, F6} \textbf{completes execution and writes result} after a long 40-cycle latency.
-        \item All instructions have issued, executed and written their results. No hazards occured, and Tomasulo's algorithm correctly handled:
-        \begin{itemize}[label=\textcolor{Green3}{\faIcon{check-circle}}]
-            \item RAW (by waiting with tags).
-            \item WAR and WAW (by renaming registers with \texttt{Qi}, \texttt{Qj}, \texttt{Qk}).
-            \item Long execution delays (like the 40-cycle \texttt{DIVD}) without blocking unrelated instructions.
-        \end{itemize}
-    \end{itemize}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c @{}}
-            \toprule
-            Instruction                 & Issue & Start Execute & Write Result  \\
-            \midrule
-            \texttt{LD    F6, 34(R2)}   & 1     & 2             & 4             \\ [.3em]
-            \texttt{LD    F2, 45(R3)}   & 2     & 5             & 7             \\ [.3em]
-            \texttt{MULTD F0, F2, F4}   & 3     & 8             & 18            \\ [.3em]
-            \texttt{SUBD  F8, F6, F2}   & 4     & 8             & 10            \\ [.3em]
-            \texttt{DIVD  F10, F0, F6}  & 5     & 19            & \hl{59}       \\ [.3em]
-            \texttt{ADDD  F6, F8, F2}   & 6     & 11            & 13            \\
-            \bottomrule
-        \end{tabular}
-        \caption*{Instruction status.}
-    \end{table}
-
-    \begin{table}[!htp]
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}   & \texttt{Qj}   & \texttt{Vk}           & \texttt{Qk}   \\
-            \midrule
-            \texttt{Load1}  &               &               &                       &               \\ [.3em]
-            \texttt{Load2}  &               &               &                       &               \\
-            \cmidrule{1-5}
-            \texttt{EXLoad} &               &               &                       &               \\
-            \bottomrule
-        \end{tabular}
-        \caption*{\texttt{EXLoad} (or \texttt{EX\_LD}).}
-    \end{table}
-
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
-        \begin{tabular}{@{} l | c c c c @{}}
-            \toprule
-            Name            & \texttt{Vj}           & \texttt{Qj}                       & \texttt{Vk}           & \texttt{Qk}           \\
-            \midrule
-            \texttt{ADD1}   &                       &                                   &                       &                       \\ [.3em]
-            \texttt{ADD2}   &                       &                                   &                       &                       \\
-            \cmidrule{1-5}
-            \texttt{ExADD}  &                       &                                   &                       &                       \\
-            \bottomrule
-        \end{tabular}
-        \captionof*{table}{\texttt{ExADD}.}
-    \end{minipage}
-    \hfill
-    \begin{minipage}[t]{0.43\textwidth}
-        \centering
+            \captionof*{table}{\texttt{ExADD}.}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[t]{0.43\textwidth}
+            \centering
             \begin{tabular}{@{} l | c c c c @{}}
                 \toprule
                 Name            & \texttt{Vj}           & \texttt{Qj}           & \texttt{Vk}           & \texttt{Qk}   \\
@@ -1560,20 +1547,20 @@ This allows the processor to \textbf{reuse the multiplier} (which is fast and co
                 \texttt{ExMUL}  & \texttt{v(F0)}        &                       & \texttt{v(F6)}        &               \\
                 \bottomrule
             \end{tabular}
-        \captionof*{table}{\texttt{ExMUL}.}
-    \end{minipage}
+            \captionof*{table}{\texttt{ExMUL}.}
+        \end{minipage}
 
-    \begin{table}[!htp]
-        \centering
-        \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
-            \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
-                \toprule
-                RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
-                \midrule
-                \texttt{Qi}     & \texttt{v(F0)}        &               & \texttt{v(F2)}        &               &               &               & \texttt{v(F6)}        &               & \texttt{v(F8)}        &               & \hl{\texttt{v(F10)}}  &                   &               \\
-                \bottomrule
-            \end{tabular}   
-        \end{adjustbox}
-        \caption*{Register Result Status.}
-    \end{table}
+        \begin{table}[!htp]
+            \centering
+            \begin{adjustbox}{width={\textwidth},totalheight={\textheight},keepaspectratio}
+                \begin{tabular}{@{} l | c c c c c c c c c c c c c @{}}
+                    \toprule
+                    RF              & 0                     & 1             & 2                     & 3             & 4             & 5             & 6                     & 7             & 8                     & 9             & 10                    & $\dots$           & 31            \\
+                    \midrule
+                    \texttt{Qi}     & \texttt{v(F0)}        &               & \texttt{v(F2)}        &               &               &               & \texttt{v(F6)}        &               & \texttt{v(F8)}        &               & \hl{\texttt{v(F10)}}  &                   &               \\
+                    \bottomrule
+                \end{tabular}
+            \end{adjustbox}
+            \caption*{Register Result Status.}
+        \end{table}
 \end{enumerate}
